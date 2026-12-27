@@ -91,7 +91,7 @@ body.reporting #report{display:block;max-width:900px;margin:0 auto;padding:16px;
 .filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px} .filters button{border-radius:22px;font-size:13px;font-weight:700} .filters .on{background:var(--accent);color:var(--on)}
 .rows{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--soft)} .rows>div{display:flex;flex-direction:column;gap:6px}
 .line{display:flex;gap:4px;align-items:flex-start} .line textarea{flex:1;color:var(--ink);resize:none;field-sizing:content;min-height:44px;line-height:1.4;padding:10px} .line button{width:40px;padding:0;flex:none}
-.line:first-child [data-row=up]{visibility:hidden}
+.line:first-child [data-row=up],.line:last-child [data-row=down],.job:first-child [data-row=up],.job:last-child [data-row=down]{visibility:hidden}
 @media (max-width:359px){#top{flex-wrap:nowrap;padding-left:8px;padding-right:8px}#top .arrow{min-width:30px}#top button{min-width:34px;padding:6px}#tools{gap:2px}#top h1{font-size:18px}#herename{display:none}#top .brand{min-width:0}}
 #splash{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;gap:24px;align-items:center;justify-content:center;background:#12365c;color:#fff;animation:splash 2s ease-in .4s forwards}
 #splash strong{font-size:32px} #splash div{display:grid;grid-template-columns:repeat(3,52px);gap:12px}
@@ -112,3 +112,9 @@ dialog header.sub{justify-content:flex-start;gap:8px} dialog header.sub h2{flex:
 #viewer img{max-width:100%;max-height:100%;will-change:transform}
 #viewer .bar{position:absolute;right:12px;top:max(12px,env(safe-area-inset-top));display:flex;gap:8px}
 #viewer .bar button{width:48px;height:48px;padding:0;border:0;border-radius:24px;background:#000a;color:#fff;font-size:24px;box-shadow:0 0 0 1px #fff6}
+#months[hidden]{display:none}
+.job{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:8px;border:1px solid var(--line);border-radius:12px}
+.job [data-j=name]{grid-column:1/-1;min-width:0} .job>span{grid-column:1/-1;display:flex;justify-content:flex-end;gap:4px;order:1} .job button{width:44px;padding:0}
+.job label{display:flex;flex-direction:column;gap:2px;font-size:12px;min-width:0} .job label>*{min-width:0;width:100%}
+p.hint.late{color:var(--late)}
+.chip.gear{background:#0f6e66;color:#fff;font-size:14px;font-weight:700;padding:3px 10px;white-space:normal}

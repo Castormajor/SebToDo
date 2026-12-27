@@ -11,7 +11,7 @@ const wide = matchMedia('(min-width: 900px)');
 // Tout texte saisi passe par esc() avant d'entrer dans le HTML.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cat = (id) => M.CATEGORIES.find((c) => c.id === id) || M.CATEGORIES.at(-1);
-const VERSION = '1.6 (27 décembre 2026)';
+const VERSION = '1.9 (27 décembre 2026)';
 const ICONS = {
   dash: '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5" rx="2"/><rect x="13.5" y="11" width="7.5" height="10" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/>',
   tasks: '<path d="m3 6 2 2 3-3.5M3 13l2 2 3-3.5M11 6h10M11 13h10M11 20h10"/><circle cx="5" cy="20" r="1.5"/>',
@@ -30,8 +30,11 @@ const ICONS = {
 };
 const icon = (name, size = 24) => `<svg class="ic ic-${name}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 document.querySelectorAll('#splash [data-ic]').forEach((el) => { el.innerHTML = icon(el.dataset.ic); });
+// L'accueil est retiré après son fondu : sinon il se rejoue au retour d'un rapport.
+document.querySelector('#splash').addEventListener('animationend', (e) => e.currentTarget.remove());
+setTimeout(() => document.querySelector('#splash')?.remove(), 3000);
 // Lignes de saisie : une par entrée, avec monter, retirer et ajouter.
-const rowHtml = (values, labels) => `<div class="line">${labels.map((label, k) => `<textarea rows="1" aria-label="${esc(label)}" placeholder="${esc(label)}">${esc(values[k] ?? '')}</textarea>`).join('')}<button type="button" data-row="up" aria-label="Monter">↑</button><button type="button" data-row="rm" aria-label="Retirer">×</button></div>`;
+const rowHtml = (values, labels) => `<div class="line">${labels.map((label, k) => `<textarea rows="1" aria-label="${esc(label)}" placeholder="${esc(label)}">${esc(values[k] ?? '')}</textarea>`).join('')}<button type="button" data-row="up" aria-label="Monter">↑</button><button type="button" data-row="down" aria-label="Descendre">↓</button><button type="button" data-row="rm" aria-label="Retirer">×</button></div>`;
 const rows = (name, title, values, labels = [title]) => `<div class="rows" data-rows="${name}" data-labels="${esc(labels.join('|'))}"><span>${esc(title)}</span><div>${values.map((v) => rowHtml([].concat(v), labels)).join('')}</div><button type="button" data-row="add">+ Ajouter une ligne</button></div>`;
 const readPairs = (root, name) => [...root.querySelectorAll(`[data-rows="${name}"] .line`)].map((l) => [...l.querySelectorAll('textarea')].map((t) => t.value.replace(/\s+/g, ' ').trim()));
 const readRows = (root, name) => readPairs(root, name).map((r) => r[0]).filter(Boolean);
@@ -51,6 +54,7 @@ const fmt = (n) => Number(n).toLocaleString('fr-FR');
 const typeOf = (v) => M.typeOf(v, state.types);
 const unitOf = (v) => (['km', 'heures'].includes(typeOf(v).meter) ? typeOf(v).meter : '');
 const finish = (item) => M.complete(item, M.today(), unitOf(vehicleOf(item.vehicleId)) ? vehicleOf(item.vehicleId)?.mileage ?? null : null);
+const jobName = (j) => M.JOBS[j] || j;
 const save = (item) => store.save({ ...item, updatedAt: new Date().toISOString() }).catch((e) => toast('Enregistrement impossible : ' + e.message));
 const dm = (s) => M.parse(s).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 const dmy = (s) => M.parse(s).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -74,10 +78,17 @@ function vehicleInfo(i) {
   const r = M.remaining(i, v);
   const meter = r === null ? '' : r < 0 ? `<b class="late">dépassé de ${fmt(-r)} ${unitOf(v)}</b>` : `dans ${fmt(r)} ${unitOf(v)}`;
   const boxes = i.checklist?.length ? `☑ ${i.checklist.filter((c) => c.done).length}/${i.checklist.length}` : '';
-  return [esc(v.name), meter, boxes];
+  return [meter, boxes];
 }
 
-const chip = (i) => `<span class="chip c-${esc(cat(i.category).id)}">${esc(cat(i.category).label)}</span>`;
+// Rattachée à un équipement, la tâche affiche l'appareil à la place de la catégorie.
+function chip(i) {
+  const v = vehicleOf(i.vehicleId);
+  if (!v) return `<span class="chip c-${esc(cat(i.category).id)}">${esc(cat(i.category).label)}</span>`;
+  const t = typeOf(v);
+  const plain = ['maison', 'materiel'].includes(t.id) || v.name.toLowerCase().includes(t.name.toLowerCase());
+  return `<span class="chip gear">${esc(t.emoji)} ${esc(plain ? v.name : `${t.name} · ${v.name}`)}</span>`;
+}
 
 function card(i, { postpone = true, ref = M.today() } = {}) {
   const late = M.isLate(i, ref);
@@ -201,7 +212,7 @@ function vehiclesView() {
       const late = open.filter((i) => M.isLate(i) || (M.remaining(i, x) ?? 0) < 0).length;
       return `<article class="card"><button class="body" data-act="vehicle" data-id="${esc(x.id)}">
         <span class="title">${esc(typeOf(x).emoji)} ${esc(x.name)}</span>
-        <span class="meta"><span>${[esc(x.registration), unitOf(x) ? `${fmt(x.mileage)} ${unitOf(x)}` : esc(typeOf(x).name), `${open.length} intervention(s) à venir`, late ? `<b class="late">${late} en retard</b>` : ''].filter(Boolean).join(' · ')}</span></span>
+        <span class="meta"><span>${[esc(x.registration), unitOf(x) ? `${fmt(x.mileage)} ${unitOf(x)}${x.mileageDate ? ' (relevé le ' + esc(dm(x.mileageDate)) + ')' : ''}${M.staleReading(x) ? ' <b class="late">relevé à refaire</b>' : ''}` : esc(typeOf(x).name), `${open.length} intervention(s) à venir`, late ? `<b class="late">${late} en retard</b>` : ''].filter(Boolean).join(' · ')}</span></span>
       </button></article>`;
     }).join('') || empty('Aucun équipement. Ajoute le premier avec « + ».');
   }
@@ -214,7 +225,7 @@ function vehiclesView() {
     ...type.fields.map((n) => [n, value(n)]), ...v.fields.filter((f) => !type.fields.includes(f.name)).map((f) => [f.name, f.value]), ['Notes', v.notes]].filter(([, x]) => x);
   return `<div class="period"><button data-act="vehicle" data-id="" aria-label="Retour à la liste">‹</button><div class="label"><strong>${esc(v.name)}</strong></div>
       <button data-act="editvehicle" data-id="${esc(v.id)}" aria-label="Modifier la fiche">✎</button></div>
-    ${type.meter ? `<form id="meter" class="card"><label class="field">Compteur (${esc(type.meter)})<input name="km" inputmode="decimal" value="${esc(v.mileage)}"></label><button>Relever</button></form>` : ''}
+    ${type.meter ? `<form id="meter" class="card"><label class="field">Compteur (${esc(type.meter)})<input name="km" inputmode="decimal" value="${esc(v.mileage)}"></label><button>Relever</button></form><p class="hint${M.staleReading(v) ? ' late' : ''}">${v.mileageDate ? 'Dernier relevé le ' + esc(dmy(v.mileageDate)) : 'Date du dernier relevé inconnue'}${M.staleReading(v) ? ' : à mettre à jour.' : '.'}</p>` : ''}
     <dl class="info card">${info.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('')}</dl>
     <button class="wide" data-act="report" data-id="${esc(v.id)}">Rapport d’entretien</button>
     <div id="vphotos" class="photos"></div>
@@ -225,7 +236,7 @@ function vehiclesView() {
 
 const histRow = ({ i, h }) => `<article class="card"><button class="body" data-act="hist" data-id="${esc(i.id)}" data-h="${esc(h.id)}">
       <span class="title">${esc(i.title)}</span>
-      <span class="meta">${chip(i)}<span>${[esc(dmy(h.date)), vehicleOf(i.vehicleId) ? esc(vehicleOf(i.vehicleId).name) : '', h.km != null ? fmt(h.km) + ' ' + unitOf(vehicleOf(i.vehicleId)) : '',
+      <span class="meta">${chip(i)}<span>${[esc(dmy(h.date)), h.km != null ? fmt(h.km) + ' ' + unitOf(vehicleOf(i.vehicleId)) : '',
     h.cost ? esc(h.cost) + ' €' : '', h.checks?.length ? '☑ ' + h.checks.length : '', esc(h.remark), h.photo ? '📷' : ''].filter(Boolean).join(' · ')}</span></span>
     </button></article>`;
 
@@ -255,7 +266,7 @@ function render() {
     e.preventDefault();
     const v = vehicleOf(state.vehicle), km = num(meter.elements.km.value);
     if (km === null) return toast('Saisis un nombre.');
-    store.saveVehicle({ ...v, mileage: km }); toast('Compteur relevé.', () => store.saveVehicle(v));
+    store.saveVehicle({ ...v, mileage: km, mileageDate: M.today() }); toast('Compteur relevé.', () => store.saveVehicle(v));
   };
   $('#nav').innerHTML = Object.entries(VIEWS).map(([k, [label, , glyph]]) => `<button data-act="view" data-v="${k}" class="${k === 'month' ? 'pc' : ''}" aria-label="${label}" title="${label}" ${state.view === k ? 'aria-current="page"' : ''}><span class="tab t-${k}">${icon(glyph)}</span></button>`).join('');
 }
@@ -349,12 +360,11 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     </fieldset>
     <fieldset id="vfields">
       <label class="field">Équipement<select name="vehicleId"><option value="">Aucun</option>${state.vehicles.map((v) => `<option value="${esc(v.id)}" ${v.id === item.vehicleId ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
-      <label class="field">Intervention<select name="job"><option value="">Non précisée</option>${Object.entries(M.JOBS).map(([k, l]) => `<option value="${k}" ${k === item.job ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <div class="row"><label class="field">Au compteur<input name="dueKm" inputmode="numeric" value="${esc(item.dueKm ?? '')}"></label>
-        <label class="field">Puis tous les<input name="everyKm" inputmode="numeric" value="${esc(item.everyKm ?? '')}"></label></div>
-      <label class="field">Partir d’un modèle<select name="template"><option value="">Aucun</option><option value="type">Points du type d’équipement</option>${state.templates.map((t, k) => `<option value="${k}">${esc(t.name)}</option>`).join('')}</select></label>
+      <label class="field">Intervention<select name="job"></select></label>
+      <div class="row"><label class="field"><span data-unit="Au compteur">Au compteur</span><input name="dueKm" inputmode="numeric" value="${esc(item.dueKm ?? '')}"></label>
+        <label class="field"><span data-unit="Puis tous les">Puis tous les</span><input name="everyKm" inputmode="numeric" value="${esc(item.everyKm ?? '')}"></label></div>
+      <label class="field">Modèle de checklist<select name="template"><option value="">Aucun</option>${item.checklist.length ? '<option value="keep">Checklist actuelle</option>' : ''}<option value="type">Points du type d’équipement</option>${state.templates.map((t, k) => `<option value="${k}">${esc(t.name)}</option>`).join('')}</select></label>
       <div id="checks"></div>
-      ${rows('points', 'Points à contrôler', item.checklist.map((c) => c.label))}
     </fieldset>
     <details ${isNew ? '' : 'open'}><summary>Programmer et préciser</summary>
       <div class="row">
@@ -368,7 +378,8 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
         <option value="interval" ${item.recur.type === 'interval' ? 'selected' : ''}>Un délai après la dernière fois</option>
         <option value="yearly" ${item.recur.type === 'yearly' ? 'selected' : ''}>Chaque année à la même période</option>
       </select></label>
-      <label class="field" id="months">Délai en mois<input type="number" name="months" min="1" max="120" value="${esc(item.recur.months)}"></label>
+      <div class="row" id="months"><label class="field">Délai<input type="number" name="months" min="1" max="120" value="${esc(item.recur.months)}"></label>
+        <label class="field">Unité<select name="unit"><option value="m">mois</option><option value="w" ${item.recur.unit === 'w' ? 'selected' : ''}>semaines</option></select></label></div>
       <label class="field">Dernière fois fait<input type="date" name="lastDone" value="${esc(item.lastDone || '')}"></label>
       <label class="field">Suivi<select name="state">${Object.entries(M.STATES).map(([v, l]) => `<option value="${v}" ${v === item.state ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${rows('materials', 'Matériel à acheter', item.materials.map((m) => m.name))}
@@ -384,20 +395,50 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
   drawPhotos();
   const toggleVehicle = () => { $('#vfields').hidden = f.elements.category.value !== 'vehicules'; };
   f.querySelectorAll('[name=category]').forEach((r) => r.addEventListener('change', toggleVehicle)); toggleVehicle();
-  const points = () => readRows(f, 'points');
   const drawChecks = () => {
     $('#checks').innerHTML = item.checklist.map((c, k) => `<label class="check-line"><input type="checkbox" data-k="${k}" ${c.done ? 'checked' : ''}> ${esc(c.label)}</label>`).join('');
   };
-  const syncChecks = () => { item.checklist = points().map((label) => ({ label, done: !!item.checklist.find((c) => c.label === label)?.done })); drawChecks(); };
+  // Le modèle choisi remplace la liste ; les cases déjà cochées le restent.
+  const kept = item.checklist.map((c) => ({ ...c }));
+  const setChecks = (labels) => {
+    const done = new Set([...kept, ...item.checklist].filter((c) => c.done).map((c) => c.label));
+    item.checklist = [...new Set(labels)].map((label) => ({ label, done: done.has(label) }));
+    drawChecks();
+  };
   $('#checks').onchange = (e) => { item.checklist[e.target.dataset.k].done = e.target.checked; };
-  f.querySelector('[data-rows=points]').addEventListener('change', syncChecks);
   f.elements.template.onchange = () => {
     const chosen = f.elements.template.value;
+    if (chosen === 'keep') return setChecks(kept.map((c) => c.label));
     const t = chosen === 'type' ? (vehicleOf(f.elements.vehicleId.value) && typeOf(vehicleOf(f.elements.vehicleId.value))) : state.templates[chosen];
-    if (!t) return;
-    fillRows(f, 'points', [...new Set([...points(), ...t.points])]); syncChecks();
+    setChecks(t?.points || []);
   };
+  if (kept.length) f.elements.template.value = 'keep';
   drawChecks();
+  // La liste des interventions et l'unité du compteur dépendent de l'équipement choisi.
+  const jobsOf = () => (vehicleOf(f.elements.vehicleId.value) ? typeOf(vehicleOf(f.elements.vehicleId.value)).jobs || [] : []);
+  const drawJobs = (current) => {
+    const names = [...new Set([...jobsOf().map((j) => j.name), 'Autre entretien', ...(current ? [current] : [])])];
+    f.elements.job.innerHTML = `<option value="">Non précisée</option>${names.map((n) => `<option value="${esc(n)}" ${n === current ? 'selected' : ''}>${esc(n)}</option>`).join('')}`;
+    const unit = unitOf(vehicleOf(f.elements.vehicleId.value));
+    f.querySelectorAll('[data-unit]').forEach((el) => { el.textContent = el.dataset.unit + (unit ? ` (${unit})` : ''); });
+  };
+  drawJobs(jobName(item.job));
+  f.elements.vehicleId.addEventListener('change', () => drawJobs(f.elements.job.value));
+  let fromJob = false, autoTitle = '';
+  f.elements.job.addEventListener('change', () => {
+    const chosen = f.elements.job.value, what = f.elements.title;
+    if (!what.value.trim() || what.value === autoTitle) what.value = autoTitle = chosen === 'Autre entretien' ? '' : chosen;
+    const preset = jobsOf().find((j) => j.name === f.elements.job.value);
+    if (!preset) return;
+    f.rtype.value = preset.every ? 'interval' : 'none';
+    if (preset.every) { f.elements.months.value = preset.every; f.elements.unit.value = preset.unit; }
+    f.elements.everyKm.value = preset.km || '';
+    toggleMonths();
+    const k = state.templates.findIndex((t) => t.name === preset.template);
+    const labels = [...(state.templates[k]?.points || []), ...(preset.add || [])];
+    if (labels.length) { f.elements.template.value = k >= 0 ? String(k) : ''; setChecks(labels); fromJob = true; }
+    else if (fromJob) { f.elements.template.value = kept.length ? 'keep' : ''; setChecks(kept.map((c) => c.label)); fromJob = false; }
+  });
   if (isNew) f.elements.title.focus();
   $('#dictate').onclick = () => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -430,19 +471,18 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
   });
   f.onsubmit = async (e) => {
     e.preventDefault();
-    const title = f.elements.title.value.trim() || (f.elements.category.value === 'vehicules' && M.JOBS[f.elements.job.value]) || (item.photos.length ? 'Photo' : '');
+    const title = f.elements.title.value.trim() || (f.elements.category.value === 'vehicules' && f.elements.job.value) || (item.photos.length ? 'Photo' : '');
     if (!title) { f.elements.title.focus(); return toast('Écris un texte ou ajoute une photo.'); }
     const old = item.materials;
     let next = {
       ...item, title, nature: f.nature.value, category: f.category.value, place: f.place.value, star: f.star.checked,
-      recur: { type: f.rtype.value, months: Math.max(1, Number(f.months.value) || 12) }, lastDone: f.lastDone.value || null,
+      recur: { type: f.rtype.value, months: Math.max(1, Math.round(Number(f.months.value)) || 12), unit: f.elements.unit.value }, lastDone: f.lastDone.value || null,
       materials: readRows(f, 'materials').map((name) => ({ name, bought: !!old.find((m) => m.name === name)?.bought })),
       note: f.note.value.trim(), state: item.state,
       estimate: M.amount(f.elements.estimate.value), ref: f.elements.ref.value.trim(), link: f.elements.link.value.trim(), undecided: f.nature.value === 'buy' && f.elements.undecided.checked,
     };
     const car = next.category === 'vehicules';
     if (car) {
-      syncChecks();
       Object.assign(next, { vehicleId: f.vehicleId.value, job: f.job.value, dueKm: num(f.dueKm.value), everyKm: num(f.everyKm.value), checklist: item.checklist });
     } else Object.assign(next, { vehicleId: '', job: '', dueKm: null, everyKm: null, checklist: [] });
     // Une date limite sans semaine choisie programme la semaine qui la contient.
@@ -450,6 +490,9 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     // Une nouvelle date butoir déplace la semaine, sauf si la semaine a été choisie à la main.
     const moved = next.limit && next.limit !== item.limit && f.start.value === (item.start || '');
     next = M.schedule(next, (moved ? next.limit : f.start.value) || next.limit || null, Number(f.weeks.value) || 1);
+    // Sans semaine choisie à la main, la dernière réalisation et le délai placent la tâche.
+    const redo = isNew || !item.start || next.lastDone !== item.lastDone || ['type', 'months', 'unit'].some((k) => next.recur[k] !== (item.recur[k] ?? (k === 'unit' ? 'm' : undefined)));
+    if (next.recur.type !== 'none' && next.lastDone && !next.limit && redo && f.start.value === (item.start || '')) next = M.schedule(next, M.planFrom(next.recur, next.lastDone), Number(f.weeks.value) || 1);
     const chosen = f.state.value;
     // Passer à « Fait » depuis la liste déroulante vaut une coche.
     if (chosen === 'done' && item.state !== 'done') next = finish(next);
@@ -564,7 +607,8 @@ function vehicleSheet(id) {
     for (const p of added) if (v.photos.includes(p.id) || v.invoice.includes(p.id)) await store.savePhoto(p.id, p.data);
     for (const p of removed) if (!added.some((a) => a.id === p)) await store.removePhoto(p);
     const next = { ...v, name, type: f.type.value, brand: f.brand.value.trim(), model: f.model.value.trim(), registration: f.registration.value.trim(), energy: f.energy.value.trim(),
-      firstDate: f.firstDate.value, mileage: num(f.mileage.value) ?? 0, purchaseDate: f.purchaseDate.value, warrantyEnd: f.warrantyEnd.value, fields, notes: f.notes.value.trim() };
+      firstDate: f.firstDate.value, mileage: num(f.mileage.value) ?? 0,
+      mileageDate: !num(f.mileage.value) ? '' : isNew || num(f.mileage.value) !== v.mileage ? M.today() : v.mileageDate || '', purchaseDate: f.purchaseDate.value, warrantyEnd: f.warrantyEnd.value, fields, notes: f.notes.value.trim() };
     await store.saveVehicle(next);
     const w = M.warrantyItem(next, byId('gar-' + next.id));
     if (w.item) await store.save(w.item);
@@ -573,8 +617,11 @@ function vehicleSheet(id) {
   };
 }
 
+const jobRow = (j) => `<div class="job"><input data-j="name" aria-label="Intervention" placeholder="Intervention" value="${esc(j.name)}"><span><button type="button" data-row="up" aria-label="Monter">↑</button><button type="button" data-row="down" aria-label="Descendre">↓</button><button type="button" data-row="rm" aria-label="Retirer">×</button></span>
+  <label>Tous les<input data-j="every" inputmode="numeric" value="${esc(j.every || '')}"></label><label>Unité<select data-j="unit"><option value="m">mois</option><option value="w" ${j.unit === 'w' ? 'selected' : ''}>semaines</option></select></label><label>ou km / h<input data-j="km" inputmode="numeric" value="${esc(j.km || '')}"></label></div>`;
+
 function typeSheet(id) {
-  const t = state.types.find((x) => x.id === id) || { id: '', name: '', emoji: '🔧', meter: '', fields: [], points: [] };
+  const t = state.types.find((x) => x.id === id) || { id: '', name: '', emoji: '🔧', meter: '', fields: [], points: [], jobs: [] };
   const used = state.vehicles.filter((v) => v.type === t.id);
   sheet(`<form id="f" autocomplete="off">${subHead('Types d’équipement')}
     <label class="field">Type<select id="which">${state.types.map((x) => `<option value="${esc(x.id)}" ${x.id === t.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="" ${t.id ? '' : 'selected'}>Nouveau type…</option></select></label>
@@ -582,10 +629,12 @@ function typeSheet(id) {
     <label class="field">Compteur<select name="meter">${[['', 'Aucun'], ['km', 'Kilomètres'], ['heures', 'Heures']].map(([k, l]) => `<option value="${k}" ${k === t.meter ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     ${rows('fields', 'Champs de la fiche', t.fields)}
     ${rows('points', 'Points à contrôler', t.points)}
+    <div class="rows jobs"><span>Interventions proposées, avec leur rythme</span><div id="jobs">${(t.jobs || []).map(jobRow).join('')}</div><button type="button" id="addrow">+ Ajouter une intervention</button></div>
     <p class="hint">${used.length} fiche(s) de ce type.</p>
     ${t.id && !used.length && state.types.length > 1 ? '<button type="button" class="danger" id="del">Supprimer ce type</button>' : ''}
     ${saveBar}</form>`);
   $('#which').onchange = (e) => typeSheet(e.target.value);
+  $('#addrow').onclick = () => $('#jobs').insertAdjacentHTML('beforeend', jobRow({ name: '', every: 0, unit: 'm', km: 0 }));
   $('#del')?.addEventListener('click', (e) => {
     const b = e.currentTarget;
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Confirmer la suppression'; return; }
@@ -594,7 +643,11 @@ function typeSheet(id) {
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target.elements;
-    const next = { ...t, id: t.id || M.uid(), name: f.tname.value.trim(), meter: f.meter.value, fields: [...new Set(readRows(e.target, 'fields'))], points: readRows(e.target, 'points') };
+    const next = { ...t, id: t.id || M.uid(), name: f.tname.value.trim(), meter: f.meter.value, fields: [...new Set(readRows(e.target, 'fields'))], points: readRows(e.target, 'points'),
+      jobs: [...e.target.querySelectorAll('.job')].map((row) => {
+        const name = row.querySelector('[data-j=name]').value.trim();
+        return { ...(t.jobs || []).find((j) => j.name === name), name, every: Math.round(num(row.querySelector('[data-j=every]').value) || 0), unit: row.querySelector('[data-j=unit]').value, km: num(row.querySelector('[data-j=km]').value) || 0 };
+      }).filter((j) => j.name) };
     if (!next.name) return toast('Donne un nom au type.');
     // Retirer ou renommer un champ efface ses valeurs : on demande d'abord.
     const gone = t.fields.filter((n) => !next.fields.includes(n));
@@ -632,8 +685,8 @@ function download(blob, name) {
 
 function templateSheet(k) {
   const t = state.templates[k] || { name: '', points: [] };
-  sheet(`<form id="f">${subHead('Modèles de checklists')}
-    <label class="field">Modèle<select id="which">${state.templates.map((x, n) => `<option value="${n}" ${n === k ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="-1" ${k < 0 ? 'selected' : ''}>Nouveau modèle…</option></select></label>
+  sheet(`<form id="f">${subHead('Modèles de checklist')}
+    <label class="field">Modèle de checklist<select id="which">${state.templates.map((x, n) => `<option value="${n}" ${n === k ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="-1" ${k < 0 ? 'selected' : ''}>Nouveau modèle…</option></select></label>
     <label class="field">Nom<input name="tname" value="${esc(t.name)}" required></label>
     ${rows('points', 'Points de la checklist', t.points)}
     ${k >= 0 ? '<p class="hint" id="delhint">Pour supprimer ce modèle, retire d’abord tous ses points.</p><button type="button" class="danger" id="del" hidden>Supprimer ce modèle</button>' : ''}
@@ -685,7 +738,7 @@ function settingsSheet() {
     <div role="group" aria-label="Apparence">${choice('theme', [['', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']], document.documentElement.dataset.theme || '')}</div>
     <div class="menu">
       ${entry('m-places', 'Liste des lieux')}
-      ${entry('templates', 'Modèles de checklists')}
+      ${entry('templates', 'Modèles de checklist')}
       ${entry('types', 'Types d’équipement')}
       ${entry('m-prefs', 'Seuils d’alerte')}
       ${entry('global', 'Rapports')}
@@ -873,13 +926,14 @@ dlg.addEventListener('cancel', (e) => { if (dlg.querySelector('[data-back]')) { 
 dlg.addEventListener('click', (e) => {
   const b = e.target.closest('[data-row]');
   if (!b) return;
-  const box = b.closest('.rows'), line = b.closest('.line');
+  const box = b.closest('.rows'), line = b.closest('.line, .job');
   if (b.dataset.row === 'add') {
     box.children[1].insertAdjacentHTML('beforeend', rowHtml([], box.dataset.labels.split('|')));
     return box.children[1].lastElementChild.querySelector('textarea').focus();
   }
   if (b.dataset.row === 'rm') line.remove();
-  else if (line.previousElementSibling) line.previousElementSibling.before(line);
+  else if (b.dataset.row === 'down') line.nextElementSibling?.after(line);
+  else line.previousElementSibling?.before(line);
   box.dispatchEvent(new Event('change', { bubbles: true }));
 });
 dlg.addEventListener('keydown', (e) => {

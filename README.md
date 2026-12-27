@@ -36,6 +36,12 @@ La clé présente dans `firebaseConfig` n'est pas un mot de passe : ce sont les 
 
 Les données sont conservées, et les règles Firestore ne changent pas.
 
+Version 1.9 : sur chaque tâche rattachée, le nom de l’équipement s’affiche en évidence.
+
+Version 1.8 : dans une intervention, le modèle de checklist remplace la liste et « Aucun » la vide, les points sont seulement à cocher (modification dans les réglages), flèches monter et descendre, pas de doublon entre tes types et les nouveaux types.
+
+Version 1.7 : liste d’interventions par type d’équipement avec rythme (modifiable dans les types), nouveaux types (lave-linge, sèche-linge, lave-vaisselle, four, frigo, VMC, taille-haie), délai en semaines ou mois, tâche placée d’après la dernière réalisation, relevé de compteur daté, page d’accueil qui ne se rejoue plus après un rapport.
+
 Version 1.6 : un appui sur une photo ou une facture l’ouvre en plein écran avec zoom ; plus de bouton « Annuler » dans le choix appareil ou galerie.
 
 Version 1.5 : icône bouclier pour les équipements, choix « Prendre une photo » ou « Choisir dans la galerie » sur téléphone, nouvelles photos limitées à 300 Ko.

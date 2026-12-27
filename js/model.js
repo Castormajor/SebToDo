@@ -12,16 +12,35 @@ export const NATURES = { todo: 'À faire', buy: 'À acheter', note: 'Note' };
 export const STATES = { todo: 'À faire', doing: 'En cours', waiting: 'En attente', done: 'Fait' };
 export const SHOPS = ['Magasin de bricolage', 'Supermarché'];
 // meter : unité du compteur, ou '' quand l'équipement n'en a pas.
+// Interventions proposées par type : every + unit ('w' semaines, 'm' mois) préremplissent le délai, km le compteur.
+const job = (name, every = 0, unit = 'm', more = {}) => ({ name, every, unit, km: 0, ...more });
+const yearly = (...names) => names.map((n) => job(n, 12));
 export const DEFAULT_TYPES = [
-  { id: 'voiture', name: 'Voiture', emoji: '🚗', meter: 'km', fields: ['Type d’huile', 'Dimension des pneus', 'Assurance'], points: ['Pression et usure des pneus', 'Niveau d’huile', 'Lave-glace', 'Éclairage'] },
-  { id: 'deuxroues', name: 'Scooter / Deux-roues', emoji: '🛵', meter: 'km', fields: ['Type d’huile', 'Dimension des pneus', 'Assurance'], points: ['Pneus', 'Niveau d’huile', 'Freins', 'Éclairage'] },
-  { id: 'tondeuse', name: 'Tondeuse', emoji: '🌱', meter: 'heures', fields: ['Type d’huile', 'Bougie', 'Référence de lame'], points: ['Lame', 'Filtre à air', 'Bougie', 'Niveau d’huile'] },
-  { id: 'tronconneuse', name: 'Tronçonneuse', emoji: '🪚', meter: 'heures', fields: ['Mélange carburant', 'Référence de chaîne', 'Bougie'], points: ['Tension et affûtage de la chaîne', 'Huile de chaîne', 'Filtre à air', 'Frein de chaîne'] },
-  { id: 'maison', name: 'Équipement de la maison', emoji: '🏠', meter: '', fields: ['Pièce de la maison'], points: [] },
+  { id: 'voiture', name: 'Voiture', emoji: '🚗', meter: 'km', fields: ['Type d’huile', 'Dimension des pneus', 'Assurance'], points: ['Pression et usure des pneus', 'Niveau d’huile', 'Lave-glace', 'Éclairage'], jobs: [job('Contrôle technique', 24), job('Révision', 12, 'm', { km: 20000 }), job('Courroie de distribution', 60), job('Visite mensuelle', 1, 'm', { template: 'Contrôle mensuel', add: ['Liquide de refroidissement'] })] },
+  { id: 'deuxroues', name: 'Scooter / Deux-roues', emoji: '🛵', meter: 'km', fields: ['Type d’huile', 'Dimension des pneus', 'Assurance'], points: ['Pneus', 'Niveau d’huile', 'Freins', 'Éclairage'], jobs: yearly('Vidange', 'Pneus', 'Freins', 'Courroie', 'Bougie') },
+  { id: 'tondeuse', name: 'Tondeuse', emoji: '🌱', meter: 'heures', fields: ['Type d’huile', 'Bougie', 'Référence de lame'], points: ['Lame', 'Filtre à air', 'Bougie', 'Niveau d’huile'], jobs: yearly('Vidange', 'Bougie', 'Filtre à air', 'Lame') },
+  { id: 'tronconneuse', name: 'Tronçonneuse', emoji: '🪚', meter: 'heures', fields: ['Mélange carburant', 'Référence de chaîne', 'Bougie'], points: ['Tension et affûtage de la chaîne', 'Huile de chaîne', 'Filtre à air', 'Frein de chaîne'], jobs: yearly('Chaîne', 'Guide', 'Filtre à air', 'Bougie') },
+  { id: 'maison', name: 'Équipement de la maison', emoji: '🏠', meter: '', fields: ['Pièce de la maison'], points: [], jobs: [] },
+  { id: 'lavelinge', name: 'Lave-linge', emoji: '🧺', meter: '', fields: [], points: [], jobs: [job('Filtre de vidange', 1)] },
+  { id: 'sechelinge', name: 'Sèche-linge', emoji: '🌀', meter: '', fields: [], points: [], jobs: [job('Filtre à peluches', 1, 'w')] },
+  { id: 'lavevaisselle', name: 'Lave-vaisselle', emoji: '🍽️', meter: '', fields: [], points: [], jobs: [job('Sel et liquide de rinçage', 1), job('Filtre', 2, 'w'), job('Bras de lavage', 2, 'w')] },
+  { id: 'four', name: 'Four', emoji: '🔥', meter: '', fields: [], points: [], jobs: [job('Entretien à préciser')] },
+  { id: 'frigo', name: 'Frigo / Congélateur', emoji: '❄️', meter: '', fields: [], points: [], jobs: yearly('Dégivrage', 'Grille arrière') },
+  { id: 'vmc', name: 'VMC', emoji: '💨', meter: '', fields: [], points: [], jobs: [job('Bouches d’aération', 3)] },
+  { id: 'taillehaie', name: 'Taille-haie', emoji: '✂️', meter: '', fields: [], points: [], jobs: yearly('Affûtage des lames') },
 ];
 // Type des fiches « matériel » créées avec la version 2.
-export const OLD_TYPE = { id: 'materiel', name: 'Matériel / Engin / Remorque', emoji: '⚙️', meter: 'heures', fields: [], points: [] };
-export function withUsedTypes(types, vehicles) {
+export const OLD_TYPE = { id: 'materiel', name: 'Matériel / Engin / Remorque', emoji: '⚙️', meter: 'heures', fields: [], points: [], jobs: [] };
+// Des types enregistrés avant la 1.7 n'ont pas d'interventions : on les complète et on ajoute les nouveaux types.
+export function upgradeTypes(list) {
+  if (list.every((t) => Array.isArray(t.jobs))) return list;
+  // Un type créé à la main sous le même nom qu'un nouveau type par défaut le remplace, sans doublon.
+  const same = (t, d) => t.id === d.id || String(t.name).trim().toLowerCase() === d.name.toLowerCase();
+  const mine = list.map((t) => (Array.isArray(t.jobs) ? t : { ...t, jobs: DEFAULT_TYPES.find((d) => same(t, d))?.jobs || [] }));
+  return [...mine, ...DEFAULT_TYPES.filter((d) => !list.some((t) => same(t, d)))];
+}
+export function withUsedTypes(list, vehicles) {
+  const types = upgradeTypes(list);
   const missing = vehicles.some((v) => v.type === 'materiel') && !types.some((t) => t.id === 'materiel');
   return missing ? [...types, OLD_TYPE] : types;
 }
@@ -34,13 +53,21 @@ export const JOBS = {
   pneus: 'Pneumatiques', piece: 'Remplacement de pièce', garantie: 'Fin de garantie', pollution: 'Contrôle pollution / tachy', autre: 'Autre entretien',
 };
 export const DEFAULT_TEMPLATES = [
-  { name: 'Contrôle mensuel', points: ['Pression et usure des pneus', 'Niveau d’huile moteur', 'Lave-glace et gicleurs', 'Éclairage, clignotants et klaxon', 'Balais d’essuie-glace', 'Assurance et certificat d’immatriculation'] },
+  { name: 'Contrôle mensuel', points: ['Pression et usure des pneus', 'Niveau d’huile moteur', 'Lave-glace et gicleurs', 'Éclairage, clignotants et klaxon', 'Balais d’essuie-glace', 'Liquide de refroidissement', 'Assurance et certificat d’immatriculation'] },
   { name: 'Grand départ / Sécurité', points: ['Pression des pneus, roue de secours', 'Liquide de frein', 'Liquide de refroidissement', 'Gilet et triangle', 'Trousse de secours', 'Frein de stationnement', 'Feux de détresse et antibrouillards'] },
   { name: 'Révision annuelle', points: ['Vidange et filtre à huile', 'Filtres à air et d’habitacle', 'Plaquettes et disques', 'Batterie et alternateur', 'Diagnostic électronique', 'Trains roulants et soufflets', 'Charnières et serrures'] },
 ];
 export function newVehicle(fields = {}) {
-  return { id: uid(), type: 'voiture', name: '', brand: '', model: '', registration: '', energy: '', firstDate: '', mileage: 0, notes: '', fields: [], photos: [], purchaseDate: '', warrantyEnd: '', invoice: [], ...fields };
+  return { id: uid(), type: 'voiture', name: '', brand: '', model: '', registration: '', energy: '', firstDate: '', mileage: 0, mileageDate: '', notes: '', fields: [], photos: [], purchaseDate: '', warrantyEnd: '', invoice: [], ...fields };
 }
+// Un relevé de compteur de plus de trois mois, ou sans date, est à refaire.
+export const staleReading = (v, now = today()) => (v.mileageDate ? addMonths(v.mileageDate, 3) < now : v.mileage > 0);
+export const addDelay = (date, recur) => {
+  const n = Number(recur.months) || 1;
+  return recur.unit === 'w' ? addWeeks(date, n) : addMonths(date, n);
+};
+// Semaine prévue d'après la date de dernière réalisation saisie à la main.
+export const planFrom = (recur, lastDone) => monday(recur.type === 'yearly' ? addMonths(lastDone, 12) : addDelay(lastDone, recur));
 export const unitOf = (v, types) => typeOf(v, types).meter;
 // Reste à parcourir avant l'échéance au compteur, ou null.
 export const remaining = (item, vehicle) => (item.dueKm && vehicle ? item.dueKm - vehicle.mileage : null);
@@ -195,8 +222,8 @@ export function postpone(item, now = today()) {
 }
 
 export function nextStart(item, doneOn) {
-  const { type, months } = item.recur;
-  if (type === 'interval') return monday(addMonths(doneOn, Number(months) || 1));
+  const { type } = item.recur;
+  if (type === 'interval') return monday(addDelay(doneOn, item.recur));
   if (type === 'yearly') {
     // Date fixe : même semaine l'année suivante, toujours après la réalisation.
     let s = item.start || monday(doneOn);
@@ -222,7 +249,7 @@ export function complete(item, doneOn = today(), mileage = null) {
   const start = byDate ? nextStart(item, doneOn) : null;
   // La date limite suit le même rythme que la programmation.
   let limit = null;
-  if (item.limit && byDate) limit = addMonths(item.recur.type === 'yearly' ? item.limit : doneOn, item.recur.type === 'yearly' ? 12 : Number(item.recur.months) || 1);
+  if (item.limit && byDate) limit = item.recur.type === 'yearly' ? addMonths(item.limit, 12) : addDelay(doneOn, item.recur);
   return {
     ...schedule(item, start, duration(item)),
     history, state: 'todo', star: false, lastDone: doneOn, limit,
@@ -277,7 +304,7 @@ export function validBackup(data) {
   return !!data && data.app === 'seb-todo' && Array.isArray(data.items) &&
     data.items.every((i) => i && typeof i.id === 'string' && /^[\w-]+$/.test(i.id) && typeof i.title === 'string') &&
     (data.vehicles || []).every((v) => v && typeof v.id === 'string' && /^[\w-]+$/.test(v.id)) &&
-    (data.types || []).every((t) => t && typeof t.id === 'string' && /^[\w-]+$/.test(t.id) && ['', 'km', 'heures'].includes(t.meter) && Array.isArray(t.fields) && Array.isArray(t.points)) &&
+    (data.types || []).every((t) => t && typeof t.id === 'string' && /^[\w-]+$/.test(t.id) && ['', 'km', 'heures'].includes(t.meter) && Array.isArray(t.fields) && Array.isArray(t.points) && (t.jobs === undefined || (Array.isArray(t.jobs) && t.jobs.every((j) => j && typeof j.name === 'string')))) &&
     Object.values(data.prefs || {}).every((n) => typeof n === 'number') &&
     // Les photos doivent être des images contenues dans le fichier, jamais des adresses web.
     !!data.photos && typeof data.photos === 'object' && Object.values(data.photos).every((p) => typeof p === 'string' && p.startsWith('data:image/'));
