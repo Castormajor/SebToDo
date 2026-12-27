@@ -36,6 +36,8 @@ La clé présente dans `firebaseConfig` n'est pas un mot de passe : ce sont les 
 
 Les données sont conservées, et les règles Firestore ne changent pas.
 
+Version 1.10 : une note se saisit avec « Quoi ? », dictée, photo et type d’ajout ; le reste est replié sous « Plus de détails ».
+
 Version 1.9 : sur chaque tâche rattachée, le nom de l’équipement s’affiche en évidence.
 
 Version 1.8 : dans une intervention, le modèle de checklist remplace la liste et « Aucun » la vide, les points sont seulement à cocher (modification dans les réglages), flèches monter et descendre, pas de doublon entre tes types et les nouveaux types.

@@ -11,7 +11,7 @@ const wide = matchMedia('(min-width: 900px)');
 // Tout texte saisi passe par esc() avant d'entrer dans le HTML.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cat = (id) => M.CATEGORIES.find((c) => c.id === id) || M.CATEGORIES.at(-1);
-const VERSION = '1.9 (27 décembre 2026)';
+const VERSION = '1.10 (27 décembre 2026)';
 const ICONS = {
   dash: '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5" rx="2"/><rect x="13.5" y="11" width="7.5" height="10" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/>',
   tasks: '<path d="m3 6 2 2 3-3.5M3 13l2 2 3-3.5M11 6h10M11 13h10M11 20h10"/><circle cx="5" cy="20" r="1.5"/>',
@@ -348,6 +348,8 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     <div class="row"><button type="button" id="dictate">🎤 Dicter</button><label class="btn">📷 Photo<input type="file" accept="image/*" id="file" hidden></label></div>
     <div id="photos" class="photos"></div>
     <div class="kind" role="group" aria-label="Type d’ajout"><span class="group">Type d’ajout</span>${choice('nature', Object.entries(M.NATURES), item.nature)}</div>
+    <button type="button" id="moreb" class="wide" aria-expanded="false">Plus de détails ▾</button>
+    <div id="rest">
     <hr>
     <span class="group">Catégorie</span>
     ${choice('category', M.CATEGORIES.map((c) => [c.id, c.label]), item.category)}
@@ -385,13 +387,25 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
       ${rows('materials', 'Matériel à acheter', item.materials.map((m) => m.name))}
       <label class="field">Remarque<textarea name="note" rows="2">${esc(item.note)}</textarea></label>
     </details>
+    </div>
     <div class="actions">${isNew ? '' : '<button type="button" class="danger" id="del">Supprimer</button>'}<button class="primary">Enregistrer</button></div>
   </form>`);
   const f = $('#f');
   const toggleMonths = () => { $('#months').hidden = f.rtype.value !== 'interval'; };
   f.rtype.onchange = toggleMonths; toggleMonths();
   const toggleBuy = () => { $('#bfields').hidden = f.elements.nature.value !== 'buy'; $('#deadline').hidden = f.elements.nature.value === 'note'; };
-  f.querySelectorAll('[name=nature]').forEach((r) => r.addEventListener('change', toggleBuy)); toggleBuy();
+  // Une note se saisit en deux gestes : le reste est replié, et revient dès qu'elle devient une tâche ou un achat.
+  let unfolded = false;
+  const toggleRest = () => {
+    const note = f.elements.nature.value === 'note';
+    $('#moreb').hidden = !note;
+    $('#rest').hidden = note && !unfolded;
+    $('#moreb').textContent = unfolded ? 'Moins de détails ▴' : 'Plus de détails ▾';
+    $('#moreb').setAttribute('aria-expanded', unfolded);
+  };
+  $('#moreb').onclick = () => { unfolded = !unfolded; toggleRest(); };
+  f.querySelectorAll('[name=nature]').forEach((r) => r.addEventListener('change', () => { toggleBuy(); toggleRest(); }));
+  toggleBuy(); toggleRest();
   drawPhotos();
   const toggleVehicle = () => { $('#vfields').hidden = f.elements.category.value !== 'vehicules'; };
   f.querySelectorAll('[name=category]').forEach((r) => r.addEventListener('change', toggleVehicle)); toggleVehicle();
