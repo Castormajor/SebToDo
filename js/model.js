@@ -1,0 +1,275 @@
+// Logique pure : dates en semaines, récurrence, tri. Aucune dépendance au navigateur.
+export const CATEGORIES = [
+  { id: 'plomberie', label: 'Plomberie' },
+  { id: 'electricite', label: 'Électricité' },
+  { id: 'bricolage', label: 'Petit bricolage' },
+  { id: 'jardinage', label: 'Jardinage' },
+  { id: 'amenagement', label: 'Aménagement' },
+  { id: 'vehicules', label: 'Équipements' },
+  { id: 'divers', label: 'Divers' },
+];
+export const NATURES = { todo: 'À faire', buy: 'À acheter', note: 'Note' };
+export const STATES = { todo: 'À faire', doing: 'En cours', waiting: 'En attente', done: 'Fait' };
+export const SHOPS = ['Magasin de bricolage', 'Supermarché'];
+// meter : unité du compteur, ou '' quand l'équipement n'en a pas.
+export const DEFAULT_TYPES = [
+  { id: 'voiture', name: 'Voiture', emoji: '🚗', meter: 'km', fields: ['Type d’huile', 'Dimension des pneus', 'Assurance'], points: ['Pression et usure des pneus', 'Niveau d’huile', 'Lave-glace', 'Éclairage'] },
+  { id: 'deuxroues', name: 'Scooter / Deux-roues', emoji: '🛵', meter: 'km', fields: ['Type d’huile', 'Dimension des pneus', 'Assurance'], points: ['Pneus', 'Niveau d’huile', 'Freins', 'Éclairage'] },
+  { id: 'tondeuse', name: 'Tondeuse', emoji: '🌱', meter: 'heures', fields: ['Type d’huile', 'Bougie', 'Référence de lame'], points: ['Lame', 'Filtre à air', 'Bougie', 'Niveau d’huile'] },
+  { id: 'tronconneuse', name: 'Tronçonneuse', emoji: '🪚', meter: 'heures', fields: ['Mélange carburant', 'Référence de chaîne', 'Bougie'], points: ['Tension et affûtage de la chaîne', 'Huile de chaîne', 'Filtre à air', 'Frein de chaîne'] },
+  { id: 'maison', name: 'Équipement de la maison', emoji: '🏠', meter: '', fields: ['Pièce de la maison'], points: [] },
+];
+// Type des fiches « matériel » créées avec la version 2.
+export const OLD_TYPE = { id: 'materiel', name: 'Matériel / Engin / Remorque', emoji: '⚙️', meter: 'heures', fields: [], points: [] };
+export function withUsedTypes(types, vehicles) {
+  const missing = vehicles.some((v) => v.type === 'materiel') && !types.some((t) => t.id === 'materiel');
+  return missing ? [...types, OLD_TYPE] : types;
+}
+export const typeOf = (v, types = DEFAULT_TYPES) => types.find((t) => t.id === v?.type) || (v?.type === 'materiel' ? OLD_TYPE : DEFAULT_TYPES[0]);
+export const DEFAULT_PREFS = { days: 14, km: 1000, hours: 25 };
+export const JOBS = {
+  ct: 'Contrôle technique', vgp: 'Contrôle sécurité / VGP', revision: 'Révision / Vidange', distribution: 'Courroie de distribution',
+  pneus: 'Pneumatiques', piece: 'Remplacement de pièce', garantie: 'Fin de garantie', pollution: 'Contrôle pollution / tachy', autre: 'Autre entretien',
+};
+export const DEFAULT_TEMPLATES = [
+  { name: 'Contrôle mensuel', points: ['Pression et usure des pneus', 'Niveau d’huile moteur', 'Lave-glace et gicleurs', 'Éclairage, clignotants et klaxon', 'Balais d’essuie-glace', 'Assurance et certificat d’immatriculation'] },
+  { name: 'Grand départ / Sécurité', points: ['Pression des pneus, roue de secours', 'Liquide de frein', 'Liquide de refroidissement', 'Gilet et triangle', 'Trousse de secours', 'Frein de stationnement', 'Feux de détresse et antibrouillards'] },
+  { name: 'Révision annuelle', points: ['Vidange et filtre à huile', 'Filtres à air et d’habitacle', 'Plaquettes et disques', 'Batterie et alternateur', 'Diagnostic électronique', 'Trains roulants et soufflets', 'Charnières et serrures'] },
+];
+export function newVehicle(fields = {}) {
+  return { id: uid(), type: 'voiture', name: '', brand: '', model: '', registration: '', energy: '', firstDate: '', mileage: 0, notes: '', fields: [], photos: [], purchaseDate: '', warrantyEnd: '', invoice: [], ...fields };
+}
+export const unitOf = (v, types) => typeOf(v, types).meter;
+// Reste à parcourir avant l'échéance au compteur, ou null.
+export const remaining = (item, vehicle) => (item.dueKm && vehicle ? item.dueKm - vehicle.mileage : null);
+export function meterDue(items, vehicles, types = DEFAULT_TYPES, prefs = DEFAULT_PREFS) {
+  return new Set(items.filter((i) => {
+    const v = vehicles.find((x) => x.id === i.vehicleId);
+    const r = remaining(i, v);
+    return !isDone(i) && r !== null && r <= (unitOf(v, types) === 'heures' ? prefs.hours : prefs.km);
+  }).map((i) => i.id));
+}
+
+// Écran « À traiter », vu depuis une date de référence.
+export function toHandle(items, vehicles, ref, types = DEFAULT_TYPES, prefs = DEFAULT_PREFS) {
+  const horizon = addDays(ref, prefs.days);
+  const due = meterDue(items, vehicles, types, prefs);
+  const late = [], soon = [];
+  for (const i of items) {
+    if (i.nature === 'note' || isDone(i)) continue;
+    const r = remaining(i, vehicles.find((x) => x.id === i.vehicleId));
+    if (isLate(i, ref) || (r !== null && r < 0)) late.push(i);
+    else if ((i.start && i.start <= horizon) || (i.limit && i.limit <= horizon) || due.has(i.id) || (i.star && !i.start)) soon.push(i);
+  }
+  return { late: late.sort(byPriority), soon: soon.sort(byPriority) };
+}
+
+// Report groupé : seulement les périodes dépassées. Une date limite ou un compteur dépassé reste en rouge.
+// Une date d'équipement (contrôle obligatoire) ne se reporte pas ; une date butoir ordinaire, si.
+export const postponable = (items, now = today()) => items.filter((i) => i.nature !== 'note' && !isDone(i) && !(i.vehicleId && i.limit && i.limit < now) && ((!!i.end && i.end < monday(now)) || (!!i.limit && i.limit < now)));
+
+// Tableau de bord d'une semaine : favoris, retards, puis la semaine. Aucun élément en double.
+export function dashboard(items, vehicles, week, types = DEFAULT_TYPES, prefs = DEFAULT_PREFS, now = today()) {
+  const current = week === monday(now);
+  const ref = current ? now : week;
+  const end = addDays(week, 6);
+  const due = meterDue(items, vehicles, types, prefs);
+  const out = { star: [], late: [], week: [], unplanned: 0 };
+  for (const i of items) {
+    if (i.nature === 'note' || isDone(i)) continue;
+    const r = remaining(i, vehicles.find((x) => x.id === i.vehicleId));
+    if (i.star) out.star.push(i);
+    else if (isLate(i, ref) || (r !== null && r < 0 && week >= monday(now))) out.late.push(i);
+    else if ((i.start && i.start <= week && i.end >= week) || (i.limit && i.limit >= week && i.limit <= end) || (current && due.has(i.id))) out.week.push(i);
+    else if (!i.start && i.nature === 'todo') out.unplanned++;
+  }
+  for (const k of ['star', 'late', 'week']) out[k].sort(byPriority);
+  return out;
+}
+
+// Onglet Tâches : tout ce qui est ouvert, par mois, puis le non programmé.
+export function taskGroups(items, category = '') {
+  const open = items.filter((i) => i.nature !== 'note' && !isDone(i) && (!category || i.category === category));
+  const key = (i) => i.limit || i.start;
+  const months = new Map();
+  for (const i of open.filter(key).sort((a, b) => key(a).localeCompare(key(b)) || byPriority(a, b))) {
+    const month = key(i).slice(0, 7);
+    if (!months.has(month)) months.set(month, []);
+    months.get(month).push(i);
+  }
+  return { months: [...months], unplanned: open.filter((i) => !key(i) && i.nature === 'todo').sort(byPriority) };
+}
+
+export const waitingBuy = (i) => i.nature === 'todo' && !isDone(i) && (i.materials || []).some((x) => !x.bought);
+
+// La fin de garantie d'une fiche devient une ligne du planning.
+export function warrantyItem(vehicle, existing, now = today()) {
+  const end = vehicle.warrantyEnd;
+  if (!end) return { remove: !!existing };
+  if (existing?.limit === end) return {};
+  if (end < now) return { remove: !!existing };
+  return { item: schedule(newItem({ id: 'gar-' + vehicle.id, title: 'Fin de garantie', category: 'vehicules', vehicleId: vehicle.id, job: 'garantie', limit: end }), end) };
+}
+
+export const amount = (s) => { const n = Number(String(s ?? '').replace(/[\s€]/g, '').replace(',', '.')); return String(s ?? '').trim() && Number.isFinite(n) ? n : null; };
+export function doneBetween(items, from, to) {
+  return items.flatMap((i) => i.history.map((h) => ({ i, h }))).filter(({ h }) => h.date >= from && h.date <= to).sort((a, b) => a.h.date.localeCompare(b.h.date));
+}
+export function costs(rows, keyOf) {
+  const by = new Map();
+  let total = 0, missing = 0;
+  for (const row of rows) {
+    const n = amount(row.h.cost);
+    if (n === null) { missing++; continue; }
+    total += n; by.set(keyOf(row), (by.get(keyOf(row)) || 0) + n);
+  }
+  return { total, missing, by: [...by].sort((a, b) => b[1] - a[1]) };
+}
+export function csv(rows) {
+  // Un texte qui commence par = + - @ serait lu comme une formule par Excel.
+  const cell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  return '\ufeff' + rows.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
+}
+
+export const DEFAULT_PLACES = [...SHOPS, 'Cuisine', 'Salle de bain', 'Salon', 'Chambres', 'Jardin', 'Garage', 'Extérieur'];
+
+const pad = (n) => String(n).padStart(2, '0');
+export const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+export const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+export const monday = (s) => addDays(s, -((parse(s).getDay() + 6) % 7));
+export const today = () => iso(new Date());
+export const addWeeks = (s, n) => addDays(s, 7 * n);
+export const weeksBetween = (a, b) => Math.round((parse(b) - parse(a)) / 604800000);
+
+export function addMonths(s, n) {
+  const d = parse(s), day = d.getDate();
+  d.setDate(1); d.setMonth(d.getMonth() + n);
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return iso(d);
+}
+
+export function weekNumber(s) {
+  const thu = parse(addDays(monday(s), 3));
+  const jan1 = new Date(thu.getFullYear(), 0, 1, 12);
+  return Math.floor(Math.round((thu - jan1) / 86400000) / 7) + 1;
+}
+
+export function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+export function newItem(fields = {}) {
+  return {
+    id: uid(), title: '', nature: 'todo', category: 'divers', place: '', state: 'todo', star: false,
+    start: null, end: null, recur: { type: 'none', months: 12 }, lastDone: null,
+    materials: [], photos: [], history: [], vehicleId: '', job: '', limit: null, dueKm: null, everyKm: null, checklist: [], note: '', estimate: null, ref: '', link: '', undecided: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    ...fields,
+  };
+}
+
+export const isDone = (i) => i.state === 'done';
+export const isLate = (i, now = today()) => !isDone(i) && ((!!i.end && i.end < monday(now)) || (!!i.limit && i.limit < now));
+
+export function schedule(item, start, weeks = 1) {
+  if (!start) return { ...item, start: null, end: null };
+  const s = monday(start);
+  return { ...item, start: s, end: addWeeks(s, Math.max(1, weeks) - 1) };
+}
+export const duration = (i) => (i.start && i.end ? weeksBetween(i.start, i.end) + 1 : 1);
+
+// « +1 sem. » : une action en retard passe à la semaine après la semaine courante.
+function shiftWeek(item, now = today()) {
+  if (!item.start) return item;
+  const base = isLate(item, now) ? monday(now) : item.start;
+  return schedule(item, addWeeks(base, 1), duration(item));
+}
+export function postpone(item, now = today()) {
+  const next = shiftWeek(item, now);
+  if (!item.limit || item.vehicleId || !item.start || next.start === item.start) return next;
+  let limit = addDays(item.limit, Math.round((parse(next.start) - parse(item.start)) / 864e5));
+  if (limit < next.start) limit = addDays(next.start, 6);
+  return { ...next, limit };
+}
+
+export function nextStart(item, doneOn) {
+  const { type, months } = item.recur;
+  if (type === 'interval') return monday(addMonths(doneOn, Number(months) || 1));
+  if (type === 'yearly') {
+    // Date fixe : même semaine l'année suivante, toujours après la réalisation.
+    let s = item.start || monday(doneOn);
+    do { s = monday(addMonths(s, 12)); } while (s <= monday(doneOn));
+    return s;
+  }
+  return null;
+}
+
+export function complete(item, doneOn = today(), mileage = null) {
+  const checks = (item.checklist || []).filter((c) => c.done).map((c) => c.label);
+  const history = [...item.history, { id: uid(), date: doneOn, cost: '', remark: '', photo: null, km: mileage, checks }];
+  const byDate = item.recur.type !== 'none';
+  const everyKm = Number(item.everyKm) || 0;
+  if (!byDate && !everyKm) return { ...item, history, state: 'done', lastDone: doneOn };
+  const start = byDate ? nextStart(item, doneOn) : null;
+  // La date limite suit le même rythme que la programmation.
+  let limit = null;
+  if (item.limit && byDate) limit = addMonths(item.recur.type === 'yearly' ? item.limit : doneOn, item.recur.type === 'yearly' ? 12 : Number(item.recur.months) || 1);
+  return {
+    ...schedule(item, start, duration(item)),
+    history, state: 'todo', star: false, lastDone: doneOn, limit,
+    dueKm: everyKm && mileage !== null ? mileage + everyKm : null,
+    materials: item.materials.map((m) => ({ ...m, bought: false })),
+    checklist: (item.checklist || []).map((c) => ({ ...c, done: false })),
+  };
+}
+
+export const byPriority = (a, b) =>
+  (b.star - a.star) || (a.start || '9999').localeCompare(b.start || '9999') || a.title.localeCompare(b.title, 'fr');
+
+// Semaine affichée : ce qui couvre cette semaine, plus les retards sur la semaine courante.
+export function inWeek(items, week, now = today(), due = new Set()) {
+  const current = week === monday(now);
+  return items.filter((i) => i.nature !== 'note' && !isDone(i) &&
+    ((i.start && i.start <= week && i.end >= week) || (current && (isLate(i, now) || due.has(i.id))))).sort(byPriority);
+}
+export const unscheduled = (items, due = new Set()) => items.filter((i) => i.nature === 'todo' && !isDone(i) && !i.start && !due.has(i.id)).sort(byPriority);
+
+// Seuls les liens web sont cliquables.
+export function safeLink(s) {
+  const t = String(s || '').trim();
+  if (!t) return '';
+  if (/^https?:\/\//i.test(t)) return t;
+  return /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(t) ? 'https://' + t : '';
+}
+export const firstLink = (s) => String(s || '').match(/https?:\/\/\S+/i)?.[0] || '';
+export function estimated(rows) {
+  return { total: rows.reduce((n, r) => n + (r.estimate || 0), 0), missing: rows.filter((r) => r.estimate === null || r.estimate === undefined).length };
+}
+export function shopping(items) {
+  const out = [];
+  for (const i of items) {
+    if (i.nature === 'buy' && !isDone(i)) out.push({ itemId: i.id, material: null, label: i.title, shop: SHOPS.includes(i.place) ? i.place : '', from: '', star: i.star, category: i.category, estimate: Number.isFinite(i.estimate) ? i.estimate : null, ref: i.ref || '', link: safeLink(i.link), undecided: !!i.undecided });
+    if (i.nature === 'todo' && !isDone(i)) i.materials.forEach((m, k) => {
+      if (!m.bought) out.push({ itemId: i.id, material: k, label: m.name, shop: SHOPS[0], from: i.title, star: i.star, category: i.category });
+    });
+  }
+  return out.sort((a, b) => (b.star - a.star) || a.label.localeCompare(b.label, 'fr'));
+}
+
+const norm = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function matches(item, q) {
+  if (!q) return true;
+  const hay = [item.title, item.note, item.place, item.ref, CATEGORIES.find((c) => c.id === item.category)?.label,
+    ...item.materials.map((m) => m.name), ...item.history.map((h) => h.remark)].join(' ');
+  return norm(hay).includes(norm(q));
+}
+
+export function validBackup(data) {
+  return !!data && data.app === 'seb-todo' && Array.isArray(data.items) &&
+    data.items.every((i) => i && typeof i.id === 'string' && /^[\w-]+$/.test(i.id) && typeof i.title === 'string') &&
+    (data.vehicles || []).every((v) => v && typeof v.id === 'string' && /^[\w-]+$/.test(v.id)) &&
+    (data.types || []).every((t) => t && typeof t.id === 'string' && /^[\w-]+$/.test(t.id) && ['', 'km', 'heures'].includes(t.meter) && Array.isArray(t.fields) && Array.isArray(t.points)) &&
+    Object.values(data.prefs || {}).every((n) => typeof n === 'number') &&
+    // Les photos doivent être des images contenues dans le fichier, jamais des adresses web.
+    !!data.photos && typeof data.photos === 'object' && Object.values(data.photos).every((p) => typeof p === 'string' && p.startsWith('data:image/'));
+}

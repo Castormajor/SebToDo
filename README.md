@@ -1,0 +1,55 @@
+# Seb To Do
+
+## 1. Mettre en ligne (GitHub Pages)
+
+1. Sur github.com, crée un dépôt, par exemple `seb-todo`.
+2. **Add file > Upload files** : glisse tout le contenu de ce dossier (pas le dossier lui-même), puis **Commit changes**.
+3. **Settings > Pages** : Source « Deploy from a branch », branche `main`, dossier `/ (root)`, **Save**.
+4. Après une ou deux minutes, l'adresse s'affiche, du type `https://TONNOM.github.io/seb-todo/`.
+
+À ce stade, l'appli fonctionne en mode essai : les données restent sur chaque appareil, sans synchro.
+
+## 2. Brancher Firebase (synchro PC et Android)
+
+Les menus de la console Firebase changent de temps en temps. Si un intitulé manque, cherche le nom du service (Authentication, Firestore).
+
+1. Sur https://console.firebase.google.com : **créer un projet** (Google Analytics inutile). Reste sur l'offre gratuite **Spark** et n'ajoute aucune carte.
+2. **Security > Authentication > Commencer > Sign-in method > Google** : activer, choisir ton adresse comme e-mail d’assistance, **Enregistrer**.
+3. Toujours dans Authentication, **Settings > Authorized domains** : ajouter `TONNOM.github.io` (sans `https://` ni `/seb-todo`).
+4. **Databases & Storage > Firestore > Create database** : édition **Standard**, région en Europe (elle ne se change plus ensuite), mode **production**.
+5. Onglet **Rules** de Firestore : remplace tout par le contenu de `firestore.rules`, mets ton adresse Gmail à la place de `TON.ADRESSE@gmail.com`, puis **Publish**.
+6. **Paramètres du projet > Vos applications > Web (</>)** : enregistre l'appli, puis copie le bloc `firebaseConfig`.
+7. Sur GitHub, modifie `js/config.js` : remplace `null` par ce bloc (l'objet `{ ... }` seul) et mets ton adresse dans `allowedEmail`.
+
+La clé présente dans `firebaseConfig` n'est pas un mot de passe : ce sont les règles de l'étape 5 qui protègent les données.
+
+## 3. Installer
+
+- Android : ouvre l'adresse dans Chrome, menu ⋮ > **Installer l'application**.
+- PC : icône d'installation dans la barre d'adresse de Chrome ou Edge.
+
+## Mettre à jour l’appli
+
+1. Dans l’ancienne version : Réglages > Télécharger une sauvegarde (par précaution).
+2. Sur GitHub : **Add file > Upload files**, glisse tout le contenu du zip par-dessus, sauf `js/config.js` si tu l’as déjà rempli, puis **Commit changes**.
+3. Attends deux ou trois minutes, puis ouvre l’appli deux fois de suite.
+
+Les données sont conservées, et les règles Firestore ne changent pas.
+
+Nouveautés de cette version : bandeau bleu nuit et cartes blanches, barre du bas en icônes, tableau de bord à l’ouverture, onglet Tâches, date butoir sur chaque tâche, saisie en lignes dans les réglages.
+
+## Partager vers Seb To Do (Android)
+
+La fonction n’existe que sur l’appli installée. Depuis une autre appli : **Partager > Seb To Do**. Si Seb To Do n’apparaît pas dans la liste, désinstalle l’icône puis réinstalle depuis Chrome, après avoir fait une sauvegarde.
+
+## Reprendre les données saisies en mode essai
+
+Réglages > Télécharger une sauvegarde, avant l'étape 2. Après la connexion : Réglages > Réimporter.
+
+## Sécurité
+
+- Active la validation en deux étapes sur ton compte Google : c'est la porte d'entrée des données.
+- Après avoir publié les règles, essaie dans Firestore, onglet Rules, « Rules Playground » : une lecture sans compte doit être refusée.
+- Ne dépose jamais un fichier de sauvegarde sur GitHub.
+- N'importe que des sauvegardes que tu as téléchargées toi-même.
+- Toutes les pages sous `TONNOM.github.io` partagent le même espace dans le navigateur. N'y publie pas, à côté, une page contenant du code que tu ne connais pas.
