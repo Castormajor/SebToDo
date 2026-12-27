@@ -5,13 +5,13 @@ import { equipmentReport, globalReport, historyCsv } from './report.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const store = createStore();
-const state = { items: [], vehicles: [], templates: M.DEFAULT_TEMPLATES, vehicle: '', types: M.DEFAULT_TYPES, prefs: M.DEFAULT_PREFS, cat: '', places: M.DEFAULT_PLACES, view: 'dash', week: M.monday(M.today()), month: M.today().slice(0, 7), here: '', query: '', searching: false, status: { signedIn: false, label: 'Chargement…' } };
+const state = { items: [], vehicles: [], templates: M.DEFAULT_TEMPLATES, vehicle: '', types: M.DEFAULT_TYPES, prefs: M.DEFAULT_PREFS, cat: '', places: M.DEFAULT_PLACES, view: 'dash', week: M.monday(M.today()), month: M.today().slice(0, 7), here: '', query: '', searching: false, free: false, status: { signedIn: false, label: 'Chargement…' } };
 const wide = matchMedia('(min-width: 900px)');
 
 // Tout texte saisi passe par esc() avant d'entrer dans le HTML.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cat = (id) => M.CATEGORIES.find((c) => c.id === id) || M.CATEGORIES.at(-1);
-const VERSION = '1.10 (27 décembre 2026)';
+const VERSION = '1.11 (27 décembre 2026)';
 const ICONS = {
   dash: '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5" rx="2"/><rect x="13.5" y="11" width="7.5" height="10" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/>',
   tasks: '<path d="m3 6 2 2 3-3.5M3 13l2 2 3-3.5M11 6h10M11 13h10M11 20h10"/><circle cx="5" cy="20" r="1.5"/>',
@@ -54,6 +54,7 @@ const fmt = (n) => Number(n).toLocaleString('fr-FR');
 const typeOf = (v) => M.typeOf(v, state.types);
 const unitOf = (v) => (['km', 'heures'].includes(typeOf(v).meter) ? typeOf(v).meter : '');
 const finish = (item) => M.complete(item, M.today(), unitOf(vehicleOf(item.vehicleId)) ? vehicleOf(item.vehicleId)?.mileage ?? null : null);
+const cap = (s) => s.charAt(0).toLocaleUpperCase('fr-FR') + s.slice(1);
 const jobName = (j) => M.JOBS[j] || j;
 const save = (item) => store.save({ ...item, updatedAt: new Date().toISOString() }).catch((e) => toast('Enregistrement impossible : ' + e.message));
 const dm = (s) => M.parse(s).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
@@ -85,9 +86,7 @@ function vehicleInfo(i) {
 function chip(i) {
   const v = vehicleOf(i.vehicleId);
   if (!v) return `<span class="chip c-${esc(cat(i.category).id)}">${esc(cat(i.category).label)}</span>`;
-  const t = typeOf(v);
-  const plain = ['maison', 'materiel'].includes(t.id) || v.name.toLowerCase().includes(t.name.toLowerCase());
-  return `<span class="chip gear">${esc(t.emoji)} ${esc(plain ? v.name : `${t.name} · ${v.name}`)}</span>`;
+  return `<span class="chip gear">${esc(typeOf(v).emoji)} ${esc(v.name)}</span>`;
 }
 
 function card(i, { postpone = true, ref = M.today() } = {}) {
@@ -113,8 +112,7 @@ function dashView() {
   const items = visible();
   const d = M.dashboard(items, state.vehicles, state.week, state.types, state.prefs);
   const now = state.week === M.monday(M.today());
-  const ref = now ? M.today() : state.week;
-  const list = (l) => l.map((i) => card(i, { postpone: state.week >= M.monday(M.today()), ref })).join('');
+  const list = (l) => l.map((i) => card(i, { postpone: state.week >= M.monday(M.today()) })).join('');
   const moving = now ? M.postponable(items) : [];
   return `<div id="swipe">
     ${d.star.length ? band('fav', 'star', 'Favoris') + list(d.star) : ''}
@@ -122,7 +120,8 @@ function dashView() {
     ${moving.length ? `<button class="wide" data-act="postponeall">Tout reporter à la semaine prochaine (${moving.length})</button>` : ''}
     ${band('navy', 'dash', now ? 'Cette semaine' : 'Semaine ' + M.weekNumber(state.week))}
     ${list(d.week) || empty('Rien d’autre de programmé.')}
-    <button class="unplanned" data-act="view" data-v="tasks">Non programmé · ${d.unplanned} ›</button>
+    <button class="unplanned" data-act="free" aria-expanded="${state.free}">Non programmé · ${d.unplanned} ${state.free ? '▴' : '▾'}</button>
+    ${state.free ? d.free.map((i) => card(i, { postpone: false })).join('') : ''}
   </div>`;
 }
 
@@ -460,7 +459,7 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     if (!SR) return fallback();
     const rec = new SR();
     rec.lang = 'fr-FR';
-    rec.onresult = (e) => { f.elements.title.value = `${f.elements.title.value} ${e.results[0][0].transcript}`.trim(); };
+    rec.onresult = (e) => { f.elements.title.value = cap(`${f.elements.title.value} ${e.results[0][0].transcript}`.trim()); };
     rec.onerror = fallback;
     rec.start(); toast('Parle…');
   };
@@ -485,7 +484,7 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
   });
   f.onsubmit = async (e) => {
     e.preventDefault();
-    const title = f.elements.title.value.trim() || (f.elements.category.value === 'vehicules' && f.elements.job.value) || (item.photos.length ? 'Photo' : '');
+    const title = cap(f.elements.title.value.trim()) || (f.elements.category.value === 'vehicules' && f.elements.job.value) || (item.photos.length ? 'Photo' : '');
     if (!title) { f.elements.title.focus(); return toast('Écris un texte ou ajoute une photo.'); }
     const old = item.materials;
     let next = {
@@ -878,6 +877,7 @@ document.addEventListener('click', (e) => {
   const { act, id, n, v, h, m } = b.dataset;
   const item = id && byId(id);
   if (act === 'view') { state.view = v; state.vehicle = ''; }
+  else if (act === 'free') state.free = !state.free;
   else if (act === 'week') state.week = M.addWeeks(state.week, Number(n));
   else if (act === 'thisweek') state.week = M.monday(M.today());
   else if (act === 'month') state.month = M.addMonths(state.month + '-01', Number(n)).slice(0, 7);
@@ -1050,5 +1050,38 @@ store.start(
     try { localStorage.setItem('seb-seeded-v2', '1'); } catch { /* stockage indisponible */ }
   }
 }).catch(() => { toast('Démarrage impossible : ouvre l’appli une première fois avec du réseau.'); });
+
+// Toucher « Semaine N » ramène à la semaine en cours.
+$('#heading').addEventListener('click', () => {
+  if (state.view !== 'dash') return;
+  state.week = M.monday(M.today()); render();
+});
+
+// Bouton retour : remonte d'un cran à la fois ; sur le tableau de bord, il faut appuyer deux fois pour quitter.
+const isOpen = (id) => !!document.querySelector(id)?.open;
+const level = () => Number(isOpen('#viewer')) + Number(isOpen('#pick')) + (dlg.open ? (dlg.querySelector('[data-back]') ? 2 : 1) : 0)
+  + Number(document.body.classList.contains('reporting')) + Number(state.view === 'vehicles' && !!state.vehicle) + Number(state.view !== 'dash');
+function goUp() {
+  if (isOpen('#viewer')) $('#viewer').close();
+  else if (isOpen('#pick')) $('#pick').close();
+  else if (dlg.open) { if (dlg.querySelector('[data-back]')) settingsSheet(); else closeSheet(); }
+  else if (document.body.classList.contains('reporting')) { document.body.classList.remove('reporting'); $('#report').innerHTML = ''; }
+  else if (state.view === 'vehicles' && state.vehicle) { state.vehicle = ''; render(); }
+  else if (state.view !== 'dash') { state.view = 'dash'; render(); }
+  else return false;
+  return true;
+}
+// Android n'accepte une entrée d'historique que juste après un geste de l'utilisateur.
+document.addEventListener('click', () => setTimeout(() => {
+  for (let i = history.state?.i || 0; i < level() + 1;) history.pushState({ i: ++i }, '');
+}), true);
+let rewinding = false;
+addEventListener('popstate', () => {
+  if (rewinding) { rewinding = false; return; }
+  const i = history.state?.i || 0;
+  if (goUp()) { if (!i) history.pushState({ i: 1 }, ''); return; }
+  if (i) { rewinding = true; history.go(-i); }
+  toast('Appuie encore pour quitter.');
+});
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

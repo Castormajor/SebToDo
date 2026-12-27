@@ -28,16 +28,26 @@ export const DEFAULT_TYPES = [
   { id: 'frigo', name: 'Frigo / Congélateur', emoji: '❄️', meter: '', fields: [], points: [], jobs: yearly('Dégivrage', 'Grille arrière') },
   { id: 'vmc', name: 'VMC', emoji: '💨', meter: '', fields: [], points: [], jobs: [job('Bouches d’aération', 3)] },
   { id: 'taillehaie', name: 'Taille-haie', emoji: '✂️', meter: '', fields: [], points: [], jobs: yearly('Affûtage des lames') },
+  { id: 'cheminee', name: 'Cheminée', emoji: '🪵', meter: '', fields: [], points: [], jobs: yearly('Ramonage début de saison', 'Ramonage mi-saison', 'Vitre', 'Joints') },
 ];
 // Type des fiches « matériel » créées avec la version 2.
 export const OLD_TYPE = { id: 'materiel', name: 'Matériel / Engin / Remorque', emoji: '⚙️', meter: 'heures', fields: [], points: [], jobs: [] };
 // Des types enregistrés avant la 1.7 n'ont pas d'interventions : on les complète et on ajoute les nouveaux types.
-export function upgradeTypes(list) {
+function fillJobs(list) {
   if (list.every((t) => Array.isArray(t.jobs))) return list;
   // Un type créé à la main sous le même nom qu'un nouveau type par défaut le remplace, sans doublon.
   const same = (t, d) => t.id === d.id || String(t.name).trim().toLowerCase() === d.name.toLowerCase();
   const mine = list.map((t) => (Array.isArray(t.jobs) ? t : { ...t, jobs: DEFAULT_TYPES.find((d) => same(t, d))?.jobs || [] }));
   return [...mine, ...DEFAULT_TYPES.filter((d) => !list.some((t) => same(t, d)))];
+}
+// « catalog » marque les types déjà complétés : un type par défaut supprimé ensuite ne revient pas.
+export function upgradeTypes(list) {
+  let out = fillJobs(list);
+  if (out.some((t) => t.catalog >= 2)) return out;
+  const chimney = DEFAULT_TYPES.find((d) => d.id === 'cheminee');
+  const same = (t) => t.id === chimney.id || ['cheminée', 'cheminee'].includes(String(t.name).trim().toLowerCase());
+  out = out.some(same) ? out.map((t) => (same(t) && !t.jobs.length ? { ...t, jobs: chimney.jobs } : t)) : [...out, chimney];
+  return out.map((t) => ({ ...t, catalog: 2 }));
 }
 export function withUsedTypes(list, vehicles) {
   const types = upgradeTypes(list);
@@ -100,19 +110,19 @@ export const postponable = (items, now = today()) => items.filter((i) => i.natur
 // Tableau de bord d'une semaine : favoris, retards, puis la semaine. Aucun élément en double.
 export function dashboard(items, vehicles, week, types = DEFAULT_TYPES, prefs = DEFAULT_PREFS, now = today()) {
   const current = week === monday(now);
-  const ref = current ? now : week;
   const end = addDays(week, 6);
   const due = meterDue(items, vehicles, types, prefs);
-  const out = { star: [], late: [], week: [], unplanned: 0 };
+  const out = { star: [], late: [], week: [], free: [], unplanned: 0 };
   for (const i of items) {
     if (i.nature === 'note' || isDone(i)) continue;
     const r = remaining(i, vehicles.find((x) => x.id === i.vehicleId));
     if (i.star) out.star.push(i);
-    else if (isLate(i, ref) || (r !== null && r < 0 && week >= monday(now))) out.late.push(i);
+    else if (current && (isLate(i, now) || (r !== null && r < 0))) out.late.push(i);
     else if ((i.start && i.start <= week && i.end >= week) || (i.limit && i.limit >= week && i.limit <= end) || (current && due.has(i.id))) out.week.push(i);
-    else if (!i.start && i.nature === 'todo') out.unplanned++;
+    else if (!i.start && i.nature === 'todo') out.free.push(i);
   }
-  for (const k of ['star', 'late', 'week']) out[k].sort(byPriority);
+  for (const k of ['star', 'late', 'week', 'free']) out[k].sort(byPriority);
+  out.unplanned = out.free.length;
   return out;
 }
 

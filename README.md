@@ -36,6 +36,8 @@ La clé présente dans `firebaseConfig` n'est pas un mot de passe : ce sont les 
 
 Les données sont conservées, et les règles Firestore ne changent pas.
 
+Version 1.11 : retard calculé par rapport à aujourd’hui, « Non programmé » déplié sous la semaine, toucher « Semaine » revient à la semaine en cours, bouton retour qui remonte d’un écran, nom seul de l’équipement sur les tâches, majuscule au début des titres, type Cheminée.
+
 Version 1.10 : une note se saisit avec « Quoi ? », dictée, photo et type d’ajout ; le reste est replié sous « Plus de détails ».
 
 Version 1.9 : sur chaque tâche rattachée, le nom de l’équipement s’affiche en évidence.

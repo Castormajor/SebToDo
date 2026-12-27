@@ -119,3 +119,4 @@ dialog header.sub{justify-content:flex-start;gap:8px} dialog header.sub h2{flex:
 p.hint.late{color:var(--late)}
 .chip.gear{background:#0f6e66;color:#fff;font-size:14px;font-weight:700;padding:3px 10px;white-space:normal}
 #rest{display:flex;flex-direction:column;gap:12px} #rest[hidden]{display:none}
+#heading{cursor:pointer}
