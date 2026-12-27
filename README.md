@@ -36,6 +36,8 @@ La clé présente dans `firebaseConfig` n'est pas un mot de passe : ce sont les 
 
 Les données sont conservées, et les règles Firestore ne changent pas.
 
+Version 1.6 : un appui sur une photo ou une facture l’ouvre en plein écran avec zoom ; plus de bouton « Annuler » dans le choix appareil ou galerie.
+
 Version 1.5 : icône bouclier pour les équipements, choix « Prendre une photo » ou « Choisir dans la galerie » sur téléphone, nouvelles photos limitées à 300 Ko.
 
 Version 1.4 : le bouton « Télécharger une sauvegarde » devient « Exporter une sauvegarde ». Depuis la précédente (notée 4) : numéro de version dans les réglages, « Lien site », type d’ajout et catégorie séparés, coche défaite retirée de l’historique, sauvegarde sur Google Drive.

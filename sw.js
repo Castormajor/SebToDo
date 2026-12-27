@@ -1,6 +1,6 @@
 // Réseau d'abord pour recevoir les mises à jour, copie locale quand il n'y a pas de réseau.
-const CACHE = 'seb-todo-v10';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/model.js', 'js/report.js', 'js/store.js', 'js/drive.js', 'js/config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'seb-todo-v11';
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/model.js', 'js/report.js', 'js/store.js', 'js/drive.js', 'js/viewer.js', 'js/config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('seb-todo-') && k !== CACHE).map((k) => caches.delete(k)))));

@@ -29,9 +29,11 @@
 <button id="add" data-act="add" aria-label="Ajouter">+</button>
 <nav id="nav" aria-label="Navigation"></nav>
 <dialog id="sheet"><div id="sheet-body"></div></dialog>
-<dialog id="pick" aria-label="Ajouter une image"><div><button type="button" data-from="camera">Prendre une photo</button><button type="button" data-from="gallery">Choisir dans la galerie</button><button type="button" data-from="none">Annuler</button></div></dialog>
+<dialog id="pick" aria-label="Ajouter une image"><div><button type="button" data-from="camera">Prendre une photo</button><button type="button" data-from="gallery">Choisir dans la galerie</button></div></dialog>
+<dialog id="viewer" aria-label="Photo en plein écran"><div class="stage"><img alt="" draggable="false"></div><div class="bar"><button type="button" data-zoom="out" aria-label="Réduire">−</button><button type="button" data-zoom="in" aria-label="Agrandir">+</button><button type="button" data-zoom="close" aria-label="Fermer">×</button></div></dialog>
 <div id="toast" role="status" hidden></div>
 <div id="report"></div>
 <script type="module" src="js/app.js"></script>
+<script type="module" src="js/viewer.js"></script>
 </body>
 </html>
