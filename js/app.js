@@ -1,5 +1,6 @@
 import * as M from './model.js';
 import { createStore } from './store.js';
+import { uploadBackup, driveError } from './drive.js';
 import { equipmentReport, globalReport, historyCsv } from './report.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -10,6 +11,7 @@ const wide = matchMedia('(min-width: 900px)');
 // Tout texte saisi passe par esc() avant d'entrer dans le HTML.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cat = (id) => M.CATEGORIES.find((c) => c.id === id) || M.CATEGORIES.at(-1);
+const VERSION = '4 (27 décembre 2026)';
 const ICONS = {
   dash: '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5" rx="2"/><rect x="13.5" y="11" width="7.5" height="10" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/>',
   tasks: '<path d="m3 6 2 2 3-3.5M3 13l2 2 3-3.5M11 6h10M11 13h10M11 20h10"/><circle cx="5" cy="20" r="1.5"/>',
@@ -309,13 +311,15 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     <label class="field">Quoi ?<input name="title" value="${esc(item.title)}" maxlength="200" enterkeyhint="done"></label>
     <div class="row"><button type="button" id="dictate">🎤 Dicter</button><label class="btn">📷 Photo<input type="file" accept="image/*" id="file" hidden></label></div>
     <div id="photos" class="photos"></div>
-    ${choice('nature', Object.entries(M.NATURES), item.nature)}
+    <div class="kind" role="group" aria-label="Type d’ajout"><span class="group">Type d’ajout</span>${choice('nature', Object.entries(M.NATURES), item.nature)}</div>
+    <hr>
+    <span class="group">Catégorie</span>
     ${choice('category', M.CATEGORIES.map((c) => [c.id, c.label]), item.category)}
     <label class="field" id="deadline">Date butoir (facultative)<input type="date" name="limit" value="${esc(item.limit || '')}"></label>
     <fieldset id="bfields">
       <label class="field">Coût estimé (€)<input name="estimate" inputmode="decimal" value="${esc(item.estimate ?? '')}"></label>
       <label class="field">Référence (modèle, code article)<input name="ref" value="${esc(item.ref)}" maxlength="200"></label>
-      <label class="field">Lien (Amazon, magasin…)<input name="link" inputmode="url" value="${esc(item.link)}"></label>
+      <label class="field">Lien site<input name="link" inputmode="url" value="${esc(item.link)}"></label>
       <label class="check-line"><input type="checkbox" name="undecided" ${item.undecided ? 'checked' : ''}> À décider (pas sûr de l’acheter)</label>
     </fieldset>
     <fieldset id="vfields">
@@ -424,7 +428,13 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     const chosen = f.state.value;
     // Passer à « Fait » depuis la liste déroulante vaut une coche.
     if (chosen === 'done' && item.state !== 'done') next = finish(next);
-    else next.state = chosen;
+    else {
+      if (item.state === 'done' && chosen !== 'done') {
+        const back = M.reopen(next);
+        next = { ...back, lastDone: next.lastDone === item.lastDone ? back.lastDone : next.lastDone };
+      }
+      next.state = chosen;
+    }
     for (const p of added) if (item.photos.includes(p.id)) await store.savePhoto(p.id, p.data);
     for (const p of removed) if (!added.some((a) => a.id === p)) await store.removePhoto(p);
     await save(next);
@@ -656,7 +666,8 @@ function settingsSheet() {
       ${entry('global', 'Rapports')}
       ${entry('m-backup', 'Sauvegarde')}
     </div>
-    ${store.mode === 'firebase' ? '<button id="signout">Se déconnecter</button>' : ''}`);
+    ${store.mode === 'firebase' ? '<button id="signout">Se déconnecter</button>' : ''}
+    <p class="hint version">Seb To Do · version ${VERSION}</p>`);
   document.querySelectorAll('#sheet-body [name=theme]').forEach((r) => r.addEventListener('change', () => setTheme(r.value)));
   $('#m-places').onclick = placesSheet;
   $('#templates').onclick = () => templateSheet(state.templates.length ? 0 : -1);
@@ -683,19 +694,61 @@ function prefsSheet() {
   $('#f').onsubmit = (e) => {
     e.preventDefault();
     const f = e.target.elements;
-    store.savePrefs(Object.fromEntries(['days', 'km', 'hours'].map((k) => [k, num(f[k]?.value ?? state.prefs[k]) ?? M.DEFAULT_PREFS[k]])));
+    store.savePrefs({ ...state.prefs, ...Object.fromEntries(['days', 'km', 'hours'].map((k) => [k, num(f[k]?.value ?? state.prefs[k]) ?? M.DEFAULT_PREFS[k]])) });
     settingsSheet(); toast('Seuils enregistrés.');
   };
 }
 
+const backupData = async () => ({ app: 'seb-todo', version: 3, date: new Date().toISOString(), ...(await store.exportAll()) });
+const lastDrive = () => (state.prefs.driveLast ? new Date(state.prefs.driveLast).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : 'jamais');
+
+// Le jeton est demandé en premier, directement depuis le clic.
+async function saveToDrive(button) {
+  const label = button.textContent;
+  const token = store.driveToken();
+  button.disabled = true; button.textContent = 'Sauvegarde en cours…';
+  try {
+    const t = await token;
+    await uploadBackup(t, `seb-todo-${M.today()}.json`, JSON.stringify(await backupData()));
+    await store.savePrefs({ ...state.prefs, driveLast: Date.now() });
+    toast('Sauvegarde enregistrée dans ton Drive.');
+    return true;
+  } catch (e) {
+    if (e.status === 401) store.forgetDrive();
+    toast(driveError(e));
+    return false;
+  } finally { button.disabled = false; button.textContent = label; }
+}
+
+// À l'ouverture, propose la sauvegarde quand elle est due. « Plus tard » : on redemande le lendemain.
+function proposeBackup() {
+  let later = '';
+  try { later = localStorage.getItem('seb-drive-later'); } catch { /* stockage indisponible */ }
+  if (dlg.open || !state.status.signedIn || !navigator.onLine || later === M.today() || !M.backupDue(state.prefs)) return;
+  sheet(`<header><h2>Sauvegarder maintenant ?</h2><button type="button" data-x aria-label="Fermer">×</button></header>
+    <p class="hint">Dernière sauvegarde sur Google Drive : ${esc(lastDrive())}.</p>
+    <div class="actions"><button type="button" id="later">Plus tard</button><button type="button" class="primary" id="drivenow">Oui, sauvegarder</button></div>`);
+  $('#later').onclick = () => { try { localStorage.setItem('seb-drive-later', M.today()); } catch { /* stockage indisponible */ } closeSheet(); };
+  $('#drivenow').onclick = async (e) => { if (await saveToDrive(e.currentTarget)) closeSheet(); };
+}
+
 function backupSheet() {
+  const cloud = store.mode === 'firebase';
+  const drive = cloud ? `<h3>Google Drive</h3>
+    <label class="field">Me proposer une sauvegarde<select id="every">${[[1, 'Tous les jours'], [7, 'Toutes les semaines'], [30, 'Tous les mois'], [0, 'Jamais']].map(([v, l]) => `<option value="${v}" ${v === state.prefs.driveEvery ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <p class="hint">Dernière : <span id="drivelast">${esc(lastDrive())}</span></p>
+    <button id="drivenow">Sauvegarder sur Drive maintenant</button>
+    <h3>Fichier</h3>` : '';
   sheet(`${subHead('Sauvegarde')}
+    ${drive}
     <button id="export">Télécharger une sauvegarde</button>
     <label class="btn">Réimporter une sauvegarde<input type="file" id="import" accept="application/json,.json" hidden></label>
     <div id="confirm"></div>`);
+  $('#every')?.addEventListener('change', (e) => { store.savePrefs({ ...state.prefs, driveEvery: Number(e.target.value) }); toast('Fréquence enregistrée.'); });
+  $('#drivenow')?.addEventListener('click', async (e) => { if (await saveToDrive(e.currentTarget) && $('#drivelast')) $('#drivelast').textContent = 'à l’instant'; });
   $('#export').onclick = async () => {
     try {
-      const data = { app: 'seb-todo', version: 3, date: new Date().toISOString(), ...(await store.exportAll()) };
+      const data = await backupData();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
       a.download = `seb-todo-${M.today()}.json`;
@@ -867,6 +920,7 @@ function examples() {
 
 let seeded = false;
 render();
+let backupAsked = false;
 store.start(
   ({ items, vehicles, places, templates, types, prefs }) => {
     Object.assign(state, { items: items.map((i) => ({ ...M.newItem(), ...i })), vehicles: vehicles.map((v) => ({ ...M.newVehicle(), ...v })), places, templates, types: M.withUsedTypes(types, vehicles), prefs });
@@ -876,6 +930,8 @@ store.start(
   (status) => {
     state.status = status; render();
     if (status.signedIn) takeShared();
+    // Une fois par ouverture, après la page d'accueil et le temps de recevoir les réglages.
+    if (status.signedIn && store.mode === 'firebase' && !backupAsked) { backupAsked = true; setTimeout(proposeBackup, 4000); }
   },
   (message) => toast(message),
 ).then(async () => {

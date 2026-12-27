@@ -36,7 +36,13 @@ La clé présente dans `firebaseConfig` n'est pas un mot de passe : ce sont les 
 
 Les données sont conservées, et les règles Firestore ne changent pas.
 
-Nouveautés de cette version : page d’accueil, roue crantée, réglages en sous-menus, suppression d’un modèle de checklist seulement quand il est vide, configuration Firebase déjà remplie.
+Nouveautés de la version 4 : numéro de version dans les réglages, « Lien site », type d’ajout et catégorie séparés, coche défaite retirée de l’historique, sauvegarde sur Google Drive.
+
+## Sauvegarde sur Google Drive
+
+Une seule fois : ouvre https://console.cloud.google.com/apis/library/drive.googleapis.com?project=seb-to-do avec le même compte Google, puis **Activer**.
+
+L’appli ne voit que les fichiers qu’elle a créés (dossier « Seb To Do - sauvegardes »). Pour restaurer : télécharge un fichier de ce dossier, puis Réglages > Sauvegarde > Réimporter une sauvegarde. Les anciens fichiers s’accumulent : supprime-les de temps en temps.
 
 ## Partager vers Seb To Do (Android)
 

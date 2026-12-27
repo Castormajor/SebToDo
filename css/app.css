@@ -102,3 +102,6 @@ body.reporting #report{display:block;max-width:900px;margin:0 auto;padding:16px;
 dialog header.sub{justify-content:flex-start;gap:8px} dialog header.sub h2{flex:1;font-size:19px}
 .menu{display:flex;flex-direction:column;gap:6px;margin:10px 0} .menu button{display:flex;justify-content:space-between;text-align:left}
 [aria-label=Apparence] .choices{gap:6px;font-size:14px} [aria-label=Apparence] .choices span{padding:5px 12px} [aria-label=Apparence] .choices input:checked+span{padding:4px 11px}
+.group{font-size:14px;font-weight:700;color:var(--soft)} #sheet-body hr{border:0;border-top:2px solid var(--line);width:100%;margin:4px 0}
+.kind{display:flex;flex-direction:column;gap:6px} .kind .choices{flex-wrap:nowrap} .kind .choices label{flex:1;text-align:center}
+.version{text-align:center;font-size:13px}

@@ -26,7 +26,9 @@ export function withUsedTypes(types, vehicles) {
   return missing ? [...types, OLD_TYPE] : types;
 }
 export const typeOf = (v, types = DEFAULT_TYPES) => types.find((t) => t.id === v?.type) || (v?.type === 'materiel' ? OLD_TYPE : DEFAULT_TYPES[0]);
-export const DEFAULT_PREFS = { days: 14, km: 1000, hours: 25 };
+// driveEvery : jours entre deux sauvegardes proposées (0 = jamais) ; driveLast : dernière sauvegarde (millisecondes).
+export const DEFAULT_PREFS = { days: 14, km: 1000, hours: 25, driveEvery: 7, driveLast: 0 };
+export const backupDue = (prefs, now = Date.now()) => prefs.driveEvery > 0 && now - prefs.driveLast >= prefs.driveEvery * 86400000;
 export const JOBS = {
   ct: 'Contrôle technique', vgp: 'Contrôle sécurité / VGP', revision: 'Révision / Vidange', distribution: 'Courroie de distribution',
   pneus: 'Pneumatiques', piece: 'Remplacement de pièce', garantie: 'Fin de garantie', pollution: 'Contrôle pollution / tachy', autre: 'Autre entretien',
@@ -204,6 +206,13 @@ export function nextStart(item, doneOn) {
   return null;
 }
 
+// Une coche défaite à la main disparaît de l'historique, sauf si on y a ajouté un coût, une remarque ou une photo.
+export function reopen(item) {
+  const last = item.history[item.history.length - 1];
+  if (!last || last.date !== item.lastDone || last.cost || last.remark || last.photo) return item;
+  const history = item.history.slice(0, -1);
+  return { ...item, history, lastDone: history[history.length - 1]?.date || null };
+}
 export function complete(item, doneOn = today(), mileage = null) {
   const checks = (item.checklist || []).filter((c) => c.done).map((c) => c.label);
   const history = [...item.history, { id: uid(), date: doneOn, cost: '', remark: '', photo: null, km: mileage, checks }];

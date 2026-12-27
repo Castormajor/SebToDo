@@ -67,6 +67,7 @@ function localStore() {
 
 function firebaseStore() {
   const base = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/`;
+  let drive = null;
   let fs, au, db, auth, user = null, places = DEFAULT_PLACES, templates = DEFAULT_TEMPLATES, vehicles = [], items = [], types = DEFAULT_TYPES, prefs = DEFAULT_PREFS, stops = [], report = () => {};
   const col = (n) => fs.collection(db, 'users', user.uid, n);
   const ref = (n, id) => fs.doc(db, 'users', user.uid, n, id);
@@ -104,7 +105,19 @@ function firebaseStore() {
       });
     },
     signIn: () => au.signInWithPopup(auth, new au.GoogleAuthProvider()),
-    signOut: () => au.signOut(auth),
+    signOut: () => { drive = null; return au.signOut(auth); },
+    // À appeler directement depuis un clic, sinon le navigateur bloque la fenêtre Google.
+    driveToken() {
+      if (drive && drive.until > Date.now()) return Promise.resolve(drive.token);
+      const provider = new au.GoogleAuthProvider();
+      provider.addScope('https://www.googleapis.com/auth/drive.file');
+      provider.setCustomParameters({ login_hint: user.email });
+      return au.reauthenticateWithPopup(user, provider).then((r) => {
+        drive = { token: au.GoogleAuthProvider.credentialFromResult(r).accessToken, until: Date.now() + 50 * 60000 };
+        return drive.token;
+      });
+    },
+    forgetDrive() { drive = null; },
     async save(item) { write(fs.setDoc(ref('items', item.id), item)); },
     async remove(id) { write(fs.deleteDoc(ref('items', id))); },
     async savePlaces(list) { write(fs.setDoc(ref('settings', 'places'), { list })); },
