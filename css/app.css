@@ -105,3 +105,4 @@ dialog header.sub{justify-content:flex-start;gap:8px} dialog header.sub h2{flex:
 .group{font-size:14px;font-weight:700;color:var(--soft)} #sheet-body hr{border:0;border-top:2px solid var(--line);width:100%;margin:4px 0}
 .kind{display:flex;flex-direction:column;gap:6px} .kind .choices{flex-wrap:nowrap} .kind .choices label{flex:1;text-align:center}
 .version{text-align:center;font-size:13px}
+#pick{border:0;border-radius:18px;padding:0;background:var(--card);color:var(--ink);width:min(320px,90vw)}#pick div{display:grid;gap:8px;padding:16px}#pick button{min-height:48px}#pick::backdrop{background:#0008}

@@ -11,13 +11,14 @@ const wide = matchMedia('(min-width: 900px)');
 // Tout texte saisi passe par esc() avant d'entrer dans le HTML.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cat = (id) => M.CATEGORIES.find((c) => c.id === id) || M.CATEGORIES.at(-1);
-const VERSION = '4 (27 décembre 2026)';
+const VERSION = '1.5 (27 décembre 2026)';
 const ICONS = {
   dash: '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5" rx="2"/><rect x="13.5" y="11" width="7.5" height="10" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/>',
   tasks: '<path d="m3 6 2 2 3-3.5M3 13l2 2 3-3.5M11 6h10M11 13h10M11 20h10"/><circle cx="5" cy="20" r="1.5"/>',
   cart: '<path d="M2 3h3l2.6 11.5h11L21 7H6"/><circle cx="9" cy="20" r="1.6"/><circle cx="18" cy="20" r="1.6"/>',
   note: '<path d="M5 3h14v12l-6 6H5zM13 21v-6h6M9 8h6M9 12h3"/>',
   tool: '<path d="M14.5 6.5a5 5 0 0 0-6.7 6.2L3 17.5 6.5 21l4.8-4.8a5 5 0 0 0 6.2-6.7l-3.2 3.2-3-3z"/>',
+  shield: '<path d="M12 3l8 3v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
   hist: '<path d="M3.5 9a9 9 0 1 1-.3 4.5M3 4v5h5M12 7.5V12l3.5 2"/>',
   month: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M7.5 14h2M11 14h2M14.5 14h2M7.5 17.5h2M11 17.5h2"/>',
   todo: '<circle cx="12" cy="12" r="9"/>',
@@ -228,7 +229,7 @@ const histRow = ({ i, h }) => `<article class="card"><button class="body" data-a
     h.cost ? esc(h.cost) + ' €' : '', h.checks?.length ? '☑ ' + h.checks.length : '', esc(h.remark), h.photo ? '📷' : ''].filter(Boolean).join(' · ')}</span></span>
     </button></article>`;
 
-const VIEWS = { dash: ['Tableau de bord', dashView, 'dash'], tasks: ['Tâches', tasksView, 'tasks'], buy: ['Achats', buyView, 'cart'], notes: ['Notes', notesView, 'note'], vehicles: ['Équipements', vehiclesView, 'tool'], history: ['Historique', historyView, 'hist'], month: ['Mois', monthView, 'month'] };
+const VIEWS = { dash: ['Tableau de bord', dashView, 'dash'], tasks: ['Tâches', tasksView, 'tasks'], buy: ['Achats', buyView, 'cart'], notes: ['Notes', notesView, 'note'], vehicles: ['Équipements', vehiclesView, 'shield'], history: ['Historique', historyView, 'hist'], month: ['Mois', monthView, 'month'] };
 
 async function showPhotos(box, ids) {
   const urls = await Promise.all(ids.map((p) => store.getPhoto(p)));
@@ -268,16 +269,40 @@ function sheet(html) {
 const closeSheet = () => { dlg.close(); document.body.append($('#toast')); };
 const choice = (name, options, value) => `<div class="choices">${options.map(([v, label]) => `<label><input type="radio" name="${name}" value="${esc(v)}" ${v === value ? 'checked' : ''}><span>${esc(label)}</span></label>`).join('')}</div>`;
 
+// Chaque photo est ramenée sous 300 Ko : on baisse d'abord la qualité, puis la taille.
+const PHOTO_MAX = 300000;
 async function shrink(file) {
   const img = await createImageBitmap(file);
-  const k = Math.min(1, 1280 / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
-  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  // Sous la limite d'un document Firestore (1 Mo).
-  for (let q = 0.75; q > 0.2; q -= 0.15) { const d = c.toDataURL('image/jpeg', q); if (d.length < 700000) return d; }
-  return c.toDataURL('image/jpeg', 0.2);
+  let d = '';
+  for (const side of [1600, 1280, 1024, 800, 640]) {
+    const k = Math.min(1, side / Math.max(img.width, img.height));
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    for (const q of [0.82, 0.7, 0.6, 0.5]) { d = c.toDataURL('image/jpeg', q); if (d.length <= PHOTO_MAX) return d; }
+  }
+  return d;
 }
+
+// Sur écran tactile, chaque bouton d'image demande d'abord : appareil photo ou galerie.
+document.addEventListener('click', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  const input = e.target.closest('label.btn')?.querySelector('input[type=file][accept="image/*"]');
+  if (!input || !matchMedia('(pointer: coarse)').matches) return;
+  e.preventDefault();
+  const pick = $('#pick');
+  pick.onclick = (ev) => {
+    const choice = ev.target.closest('button')?.dataset.from;
+    if (!choice && ev.target !== pick) return;
+    pick.close();
+    if (!choice || choice === 'none') return;
+    if (choice === 'camera') input.setAttribute('capture', 'environment'); else input.removeAttribute('capture');
+    input.click();
+  };
+  pick.showModal();
+});
 
 // Ouvre la saisie avec ce qui vient d'une autre appli.
 async function takeShared() {
@@ -741,7 +766,7 @@ function backupSheet() {
     <h3>Fichier</h3>` : '';
   sheet(`${subHead('Sauvegarde')}
     ${drive}
-    <button id="export">Télécharger une sauvegarde</button>
+    <button id="export">Exporter une sauvegarde</button>
     <label class="btn">Réimporter une sauvegarde<input type="file" id="import" accept="application/json,.json" hidden></label>
     <div id="confirm"></div>`);
   $('#every')?.addEventListener('change', (e) => { store.savePrefs({ ...state.prefs, driveEvery: Number(e.target.value) }); toast('Fréquence enregistrée.'); });

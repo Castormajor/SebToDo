@@ -30,13 +30,15 @@ La clé présente dans `firebaseConfig` n'est pas un mot de passe : ce sont les 
 
 ## Mettre à jour l’appli
 
-1. Dans l’ancienne version : Réglages > Télécharger une sauvegarde (par précaution).
+1. Dans l’ancienne version : Réglages > Sauvegarde > Exporter une sauvegarde (par précaution).
 2. Sur GitHub : **Add file > Upload files**, glisse tout le contenu du zip par-dessus, sauf `js/config.js` si tu l’as déjà rempli, puis **Commit changes**.
 3. Attends deux ou trois minutes, puis ouvre l’appli deux fois de suite.
 
 Les données sont conservées, et les règles Firestore ne changent pas.
 
-Nouveautés de la version 4 : numéro de version dans les réglages, « Lien site », type d’ajout et catégorie séparés, coche défaite retirée de l’historique, sauvegarde sur Google Drive.
+Version 1.5 : icône bouclier pour les équipements, choix « Prendre une photo » ou « Choisir dans la galerie » sur téléphone, nouvelles photos limitées à 300 Ko.
+
+Version 1.4 : le bouton « Télécharger une sauvegarde » devient « Exporter une sauvegarde ». Depuis la précédente (notée 4) : numéro de version dans les réglages, « Lien site », type d’ajout et catégorie séparés, coche défaite retirée de l’historique, sauvegarde sur Google Drive.
 
 ## Sauvegarde sur Google Drive
 
@@ -50,7 +52,7 @@ La fonction n’existe que sur l’appli installée. Depuis une autre appli : **
 
 ## Reprendre les données saisies en mode essai
 
-Réglages > Télécharger une sauvegarde, avant l'étape 2. Après la connexion : Réglages > Réimporter.
+Réglages > Sauvegarde > Exporter une sauvegarde, avant l'étape 2. Après la connexion : Réglages > Réimporter.
 
 ## Sécurité
 
