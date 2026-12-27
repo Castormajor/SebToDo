@@ -36,7 +36,7 @@ La clé présente dans `firebaseConfig` n'est pas un mot de passe : ce sont les 
 
 Les données sont conservées, et les règles Firestore ne changent pas.
 
-Nouveautés de cette version : bandeau bleu nuit et cartes blanches, barre du bas en icônes, tableau de bord à l’ouverture, onglet Tâches, date butoir sur chaque tâche, saisie en lignes dans les réglages.
+Nouveautés de cette version : page d’accueil, roue crantée, réglages en sous-menus, suppression d’un modèle de checklist seulement quand il est vide, configuration Firebase déjà remplie.
 
 ## Partager vers Seb To Do (Android)
 

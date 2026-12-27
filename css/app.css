@@ -93,3 +93,12 @@ body.reporting #report{display:block;max-width:900px;margin:0 auto;padding:16px;
 .line{display:flex;gap:4px;align-items:flex-start} .line textarea{flex:1;color:var(--ink);resize:none;field-sizing:content;min-height:44px;line-height:1.4;padding:10px} .line button{width:40px;padding:0;flex:none}
 .line:first-child [data-row=up]{visibility:hidden}
 @media (max-width:359px){#top{flex-wrap:nowrap;padding-left:8px;padding-right:8px}#top .arrow{min-width:30px}#top button{min-width:34px;padding:6px}#tools{gap:2px}#top h1{font-size:18px}#herename{display:none}#top .brand{min-width:0}}
+#splash{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;gap:24px;align-items:center;justify-content:center;background:#12365c;color:#fff;animation:splash 2s ease-in .4s forwards}
+#splash strong{font-size:32px} #splash div{display:grid;grid-template-columns:repeat(3,52px);gap:12px}
+#splash span{height:52px;border-radius:14px;display:grid;place-items:center;color:#fff}
+#splash .t-dash{background:#fff;color:#12365c} #splash .t-tasks{background:#1566c0} #splash .t-buy{background:#c2410c} #splash .t-notes{background:#8a6100} #splash .t-vehicles{background:#0f766e} #splash .t-history{background:#5b5f66}
+@keyframes splash{to{opacity:0;visibility:hidden}}
+@media print{#splash{display:none}}
+dialog header.sub{justify-content:flex-start;gap:8px} dialog header.sub h2{flex:1;font-size:19px}
+.menu{display:flex;flex-direction:column;gap:6px;margin:10px 0} .menu button{display:flex;justify-content:space-between;text-align:left}
+[aria-label=Apparence] .choices{gap:6px;font-size:14px} [aria-label=Apparence] .choices span{padding:5px 12px} [aria-label=Apparence] .choices input:checked+span{padding:4px 11px}

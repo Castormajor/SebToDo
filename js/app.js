@@ -26,6 +26,7 @@ const ICONS = {
   late: '<path d="M12 3.5 22 20H2zM12 10v4.5M12 17.5v.2"/>',
 };
 const icon = (name, size = 24) => `<svg class="ic ic-${name}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+document.querySelectorAll('#splash [data-ic]').forEach((el) => { el.innerHTML = icon(el.dataset.ic); });
 // Lignes de saisie : une par entrée, avec monter, retirer et ajouter.
 const rowHtml = (values, labels) => `<div class="line">${labels.map((label, k) => `<textarea rows="1" aria-label="${esc(label)}" placeholder="${esc(label)}">${esc(values[k] ?? '')}</textarea>`).join('')}<button type="button" data-row="up" aria-label="Monter">↑</button><button type="button" data-row="rm" aria-label="Retirer">×</button></div>`;
 const rows = (name, title, values, labels = [title]) => `<div class="rows" data-rows="${name}" data-labels="${esc(labels.join('|'))}"><span>${esc(title)}</span><div>${values.map((v) => rowHtml([].concat(v), labels)).join('')}</div><button type="button" data-row="add">+ Ajouter une ligne</button></div>`;
@@ -540,19 +541,20 @@ function vehicleSheet(id) {
 function typeSheet(id) {
   const t = state.types.find((x) => x.id === id) || { id: '', name: '', emoji: '🔧', meter: '', fields: [], points: [] };
   const used = state.vehicles.filter((v) => v.type === t.id);
-  sheet(`<form id="f" autocomplete="off"><header><h2>Types d’équipement</h2><button type="button" data-x aria-label="Fermer">×</button></header>
+  sheet(`<form id="f" autocomplete="off">${subHead('Types d’équipement')}
     <label class="field">Type<select id="which">${state.types.map((x) => `<option value="${esc(x.id)}" ${x.id === t.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="" ${t.id ? '' : 'selected'}>Nouveau type…</option></select></label>
     <label class="field">Nom<input name="tname" value="${esc(t.name)}" required></label>
     <label class="field">Compteur<select name="meter">${[['', 'Aucun'], ['km', 'Kilomètres'], ['heures', 'Heures']].map(([k, l]) => `<option value="${k}" ${k === t.meter ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     ${rows('fields', 'Champs de la fiche', t.fields)}
     ${rows('points', 'Points à contrôler', t.points)}
     <p class="hint">${used.length} fiche(s) de ce type.</p>
-    <div class="actions">${t.id && !used.length && state.types.length > 1 ? '<button type="button" class="danger" id="del">Supprimer</button>' : ''}<button class="primary">Enregistrer</button></div></form>`);
+    ${t.id && !used.length && state.types.length > 1 ? '<button type="button" class="danger" id="del">Supprimer ce type</button>' : ''}
+    ${saveBar}</form>`);
   $('#which').onchange = (e) => typeSheet(e.target.value);
   $('#del')?.addEventListener('click', (e) => {
     const b = e.currentTarget;
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Confirmer la suppression'; return; }
-    store.saveTypes(state.types.filter((x) => x.id !== t.id)); closeSheet(); toast('Type supprimé.');
+    store.saveTypes(state.types.filter((x) => x.id !== t.id)); settingsSheet(); toast('Type supprimé.');
   });
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
@@ -566,13 +568,13 @@ function typeSheet(id) {
     if (hit.length && b.dataset.sure !== gone.join()) { b.dataset.sure = gone.join(); b.textContent = `Effacer « ${gone.join(', ')} » sur ${hit.length} fiche(s) ?`; return; }
     for (const v of hit) await store.saveVehicle({ ...v, fields: v.fields.filter((x) => !gone.includes(x.name)) });
     await store.saveTypes(t.id ? state.types.map((x) => (x.id === t.id ? next : x)) : [...state.types, next]);
-    closeSheet(); toast('Type enregistré.');
+    settingsSheet(); toast('Type enregistré.');
   };
 }
 
 function reportSheet() {
   const y = M.today().slice(0, 4);
-  sheet(`<form id="f"><header><h2>Rapport global</h2><button type="button" data-x aria-label="Fermer">×</button></header>
+  sheet(`<form id="f">${subHead('Rapport global')}
     <div class="row"><label class="field">Du<input type="date" name="from" value="${y}-01-01" required></label><label class="field">Au<input type="date" name="to" value="${y}-12-31" required></label></div>
     <div class="actions"><button type="button" id="csv">Tableau Excel</button><button class="primary">Voir le rapport</button></div></form>`);
   const f = $('#f').elements;
@@ -595,23 +597,33 @@ function download(blob, name) {
 
 function templateSheet(k) {
   const t = state.templates[k] || { name: '', points: [] };
-  sheet(`<form id="f"><header><h2>Modèles de checklists</h2><button type="button" data-x aria-label="Fermer">×</button></header>
+  sheet(`<form id="f">${subHead('Modèles de checklists')}
     <label class="field">Modèle<select id="which">${state.templates.map((x, n) => `<option value="${n}" ${n === k ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="-1" ${k < 0 ? 'selected' : ''}>Nouveau modèle…</option></select></label>
     <label class="field">Nom<input name="tname" value="${esc(t.name)}" required></label>
     ${rows('points', 'Points de la checklist', t.points)}
-    <div class="actions">${k >= 0 ? '<button type="button" class="danger" id="del">Supprimer</button>' : ''}<button class="primary">Enregistrer</button></div></form>`);
+    ${k >= 0 ? '<p class="hint" id="delhint">Pour supprimer ce modèle, retire d’abord tous ses points.</p><button type="button" class="danger" id="del" hidden>Supprimer ce modèle</button>' : ''}
+    ${saveBar}</form>`);
   $('#which').onchange = (e) => templateSheet(Number(e.target.value));
+  // Garde-fou : on ne peut supprimer qu'un modèle sans aucun point.
+  const guard = () => {
+    if (k < 0) return;
+    const full = readRows($('#f'), 'points').length > 0;
+    $('#del').hidden = full; $('#delhint').hidden = !full;
+    if (full) { delete $('#del').dataset.sure; $('#del').textContent = 'Supprimer ce modèle'; }
+  };
+  $('#f').addEventListener('input', guard); $('#f').addEventListener('change', guard); guard();
   $('#del')?.addEventListener('click', (e) => {
     const b = e.currentTarget;
+    if (readRows($('#f'), 'points').length) return guard();
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Confirmer la suppression'; return; }
-    store.saveTemplates(state.templates.filter((_, n) => n !== k)); closeSheet(); toast('Modèle supprimé.');
+    store.saveTemplates(state.templates.filter((_, n) => n !== k)); settingsSheet(); toast('Modèle supprimé.');
   });
   $('#f').onsubmit = (e) => {
     e.preventDefault();
     const f = e.target.elements;
     const next = { name: f.tname.value.trim(), points: readRows(e.target, 'points') };
     store.saveTemplates(k >= 0 ? state.templates.map((x, n) => (n === k ? next : x)) : [...state.templates, next]);
-    closeSheet(); toast('Modèle enregistré.');
+    settingsSheet(); toast('Modèle enregistré.');
   };
 }
 
@@ -627,39 +639,60 @@ function hereSheet() {
   };
 }
 
+// En-tête d'un sous-menu des réglages : flèche de retour, titre, fermeture.
+const subHead = (title) => `<header class="sub"><button type="button" data-back aria-label="Retour aux réglages">‹</button><h2>${esc(title)}</h2><button type="button" data-x aria-label="Fermer">×</button></header>`;
+const saveBar = '<div class="actions"><button type="button" data-back>Annuler</button><button class="primary">Enregistrer</button></div>';
+
 function settingsSheet() {
+  const entry = (id, label) => `<button id="${id}"><span>${label}</span><span aria-hidden="true">›</span></button>`;
   sheet(`<header><h2>Réglages</h2><button type="button" data-x aria-label="Fermer">×</button></header>
     <p class="hint">${esc(state.status.label)}${state.status.email ? ' · ' + esc(state.status.email) : ''}</p>
-    <h3>Apparence</h3>
-    ${choice('theme', [['', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']], document.documentElement.dataset.theme || '')}
-    ${rows('places', 'Lieux', state.places, ['Lieu'])}
-    <button id="saveplaces">Enregistrer les lieux</button>
-    <button id="templates">Modèles de checklists</button>
-    <button id="types">Types d’équipement</button>
-    <h3>Seuils d’alerte à l’écran</h3>
-    <form id="prefs" class="list"><div class="row"><label class="field">Km avant échéance<input name="km" inputmode="numeric" value="${esc(state.prefs.km)}"></label><label class="field">Heures avant échéance<input name="hours" inputmode="numeric" value="${esc(state.prefs.hours)}"></label></div>
-      <button>Enregistrer les seuils</button></form>
-    <h3>Rapports</h3>
-    <button id="global">Rapport global et export Excel</button>
-    <h3>Sauvegarde</h3>
-    <button id="export">Télécharger une sauvegarde</button>
-    <label class="btn">Réimporter une sauvegarde<input type="file" id="import" accept="application/json,.json" hidden></label>
-    <div id="confirm"></div>
+    <div role="group" aria-label="Apparence">${choice('theme', [['', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']], document.documentElement.dataset.theme || '')}</div>
+    <div class="menu">
+      ${entry('m-places', 'Liste des lieux')}
+      ${entry('templates', 'Modèles de checklists')}
+      ${entry('types', 'Types d’équipement')}
+      ${entry('m-prefs', 'Seuils d’alerte')}
+      ${entry('global', 'Rapports')}
+      ${entry('m-backup', 'Sauvegarde')}
+    </div>
     ${store.mode === 'firebase' ? '<button id="signout">Se déconnecter</button>' : ''}`);
   document.querySelectorAll('#sheet-body [name=theme]').forEach((r) => r.addEventListener('change', () => setTheme(r.value)));
-  $('#saveplaces').onclick = () => {
-    const list = [...new Set(readRows($('#sheet-body'), 'places'))];
-    store.savePlaces(list); toast('Lieux enregistrés.');
-  };
+  $('#m-places').onclick = placesSheet;
+  $('#templates').onclick = () => templateSheet(state.templates.length ? 0 : -1);
   $('#types').onclick = () => typeSheet(state.types[0].id);
+  $('#m-prefs').onclick = prefsSheet;
   $('#global').onclick = reportSheet;
-  $('#prefs').onsubmit = (e) => {
+  $('#m-backup').onclick = backupSheet;
+  $('#signout')?.addEventListener('click', () => { store.signOut(); closeSheet(); });
+}
+
+function placesSheet() {
+  sheet(`<form id="f" autocomplete="off">${subHead('Liste des lieux')}${rows('places', 'Lieux', state.places, ['Lieu'])}${saveBar}</form>`);
+  $('#f').onsubmit = (e) => {
+    e.preventDefault();
+    store.savePlaces([...new Set(readRows(e.target, 'places'))]);
+    settingsSheet(); toast('Lieux enregistrés.');
+  };
+}
+
+function prefsSheet() {
+  sheet(`<form id="f">${subHead('Seuils d’alerte')}
+    <div class="row"><label class="field">Km avant échéance<input name="km" inputmode="numeric" value="${esc(state.prefs.km)}"></label><label class="field">Heures avant échéance<input name="hours" inputmode="numeric" value="${esc(state.prefs.hours)}"></label></div>
+    ${saveBar}</form>`);
+  $('#f').onsubmit = (e) => {
     e.preventDefault();
     const f = e.target.elements;
     store.savePrefs(Object.fromEntries(['days', 'km', 'hours'].map((k) => [k, num(f[k]?.value ?? state.prefs[k]) ?? M.DEFAULT_PREFS[k]])));
-    toast('Seuils enregistrés.');
+    settingsSheet(); toast('Seuils enregistrés.');
   };
-  $('#templates').onclick = () => templateSheet(state.templates.length ? 0 : -1);
+}
+
+function backupSheet() {
+  sheet(`${subHead('Sauvegarde')}
+    <button id="export">Télécharger une sauvegarde</button>
+    <label class="btn">Réimporter une sauvegarde<input type="file" id="import" accept="application/json,.json" hidden></label>
+    <div id="confirm"></div>`);
   $('#export').onclick = async () => {
     try {
       const data = { app: 'seb-todo', version: 3, date: new Date().toISOString(), ...(await store.exportAll()) };
@@ -684,7 +717,6 @@ function settingsSheet() {
       } catch { toast('Import impossible : vérifie la connexion.'); }
     };
   };
-  $('#signout')?.addEventListener('click', () => { store.signOut(); closeSheet(); });
 }
 
 function setTheme(t) {
@@ -695,6 +727,7 @@ function setTheme(t) {
 /* ---------- Gestes ---------- */
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-x]')) return closeSheet();
+  if (e.target.closest('[data-back]')) return settingsSheet();
   const b = e.target.closest('[data-act]');
   if (!b) return;
   const { act, id, n, v, h, m } = b.dataset;
@@ -754,6 +787,9 @@ document.addEventListener('click', (e) => {
   }
   render();
 });
+
+// Le bouton retour d'Android (ou Échap) remonte d'un niveau dans les réglages.
+dlg.addEventListener('cancel', (e) => { if (dlg.querySelector('[data-back]')) { e.preventDefault(); settingsSheet(); } });
 
 // Lignes de saisie : boutons et touche Entrée.
 dlg.addEventListener('click', (e) => {
