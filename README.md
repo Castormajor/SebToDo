@@ -79,3 +79,7 @@ Version 1.12 : un lien d’achat sur chaque ligne « Matériel à acheter » (bo
 Version 1.13 : en mettant le suivi sur « Fait » dans le formulaire, on choisit la date de réalisation et le compteur de ce jour-là ; la prochaine échéance part de cette date. La coche reste à la date du jour.
 
 Version 1.14 : corriger la dernière réalisation dans l’Historique (date ou compteur) recalcule la prochaine échéance.
+
+Version 1.15 : formulaire réorganisé, un seul bloc « Quand ? » (semaine ou compteur, puis rythme en temps ou en kilomètres) ; « Dernière fois fait » est retiré.
+
+Version 1.16 : supprimer une seule ligne de l’historique, sans toucher à la programmation ; la suppression d’une intervention annonce le nombre de lignes d’historique perdues.

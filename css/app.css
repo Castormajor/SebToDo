@@ -128,3 +128,4 @@ p.hint.late{color:var(--late)}
 .rows[data-links] .line button{order:2;min-height:40px} .rows[data-links] .line .rowlink{order:3}
 .rows[data-links]>div{gap:14px}
 #meter{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end} #meter .field{flex:1 1 40%;min-width:0} #meter input{width:100%;min-width:0;box-sizing:border-box} #meter button{flex:1 1 100%}
+.field>span[data-unit]{color:var(--soft);font-size:14px}

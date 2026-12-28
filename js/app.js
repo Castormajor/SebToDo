@@ -11,7 +11,7 @@ const wide = matchMedia('(min-width: 900px)');
 // Tout texte saisi passe par esc() avant d'entrer dans le HTML.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cat = (id) => M.CATEGORIES.find((c) => c.id === id) || M.CATEGORIES.at(-1);
-const VERSION = '1.14 (28 décembre 2026)';
+const VERSION = '1.16 (29 décembre 2026)';
 const ICONS = {
   dash: '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5" rx="2"/><rect x="13.5" y="11" width="7.5" height="10" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/>',
   tasks: '<path d="m3 6 2 2 3-3.5M3 13l2 2 3-3.5M11 6h10M11 13h10M11 20h10"/><circle cx="5" cy="20" r="1.5"/>',
@@ -369,18 +369,16 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     <fieldset id="vfields">
       <label class="field">Équipement<select name="vehicleId"><option value="">Aucun</option>${state.vehicles.map((v) => `<option value="${esc(v.id)}" ${v.id === item.vehicleId ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
       <label class="field">Intervention<select name="job"></select></label>
-      <div class="row"><label class="field"><span data-unit="Au compteur">Au compteur</span><input name="dueKm" inputmode="numeric" value="${esc(item.dueKm ?? '')}"></label>
-        <label class="field"><span data-unit="Puis tous les">Puis tous les</span><input name="everyKm" inputmode="numeric" value="${esc(item.everyKm ?? '')}"></label></div>
       <label class="field">Modèle de checklist<select name="template"><option value="">Aucun</option>${item.checklist.length ? '<option value="keep">Checklist actuelle</option>' : ''}<option value="type">Points du type d’équipement</option>${state.templates.map((t, k) => `<option value="${k}">${esc(t.name)}</option>`).join('')}</select></label>
       <div id="checks"></div>
     </fieldset>
-    <details ${isNew ? '' : 'open'}><summary>Programmer et préciser</summary>
+    <details ${isNew && item.category !== 'vehicules' ? '' : 'open'}><summary>Programmer et préciser</summary>
+      <span class="group">Quand ?</span>
       <div class="row">
         <label class="field">Semaine du<input type="date" name="start" value="${esc(item.start || '')}"></label>
         <label class="field">Nombre de semaines<input type="number" name="weeks" min="1" max="52" value="${M.duration(item)}"></label>
       </div>
-      <label class="field">Lieu<select name="place"><option value="">Aucun</option>${state.places.map((p) => `<option ${p === item.place ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
-      <label class="check-line"><input type="checkbox" name="star" ${item.star ? 'checked' : ''}> ★ À faire bientôt</label>
+      <label class="field km"><span data-unit="Ou au compteur">Ou au compteur</span><input name="dueKm" inputmode="numeric" value="${esc(item.dueKm ?? '')}"></label>
       <label class="field">Revient<select name="rtype">
         <option value="none">Non</option>
         <option value="interval" ${item.recur.type === 'interval' ? 'selected' : ''}>Un délai après la dernière fois</option>
@@ -388,7 +386,10 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
       </select></label>
       <div class="row" id="months"><label class="field">Délai<input type="number" name="months" min="1" max="120" value="${esc(item.recur.months)}"></label>
         <label class="field">Unité<select name="unit"><option value="m">mois</option><option value="w" ${item.recur.unit === 'w' ? 'selected' : ''}>semaines</option></select></label></div>
-      <label class="field">Dernière fois fait<input type="date" name="lastDone" value="${esc(item.lastDone || '')}"></label>
+      <label class="field km"><span data-unit="Ou tous les">Ou tous les</span><input name="everyKm" inputmode="numeric" value="${esc(item.everyKm ?? '')}"></label>
+      <hr>
+      <label class="field">Lieu<select name="place"><option value="">Aucun</option>${state.places.map((p) => `<option ${p === item.place ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
+      <label class="check-line"><input type="checkbox" name="star" ${item.star ? 'checked' : ''}> ★ À faire bientôt</label>
       <label class="field">Suivi<select name="state">${Object.entries(M.STATES).map(([v, l]) => `<option value="${v}" ${v === item.state ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <div class="row" id="donebox" hidden><label class="field">Réalisé le<input type="date" name="doneOn" max="${M.today()}"></label>
         <label class="field" id="donekm"><span data-unit="Compteur ce jour-là">Compteur ce jour-là</span><input name="doneKm" inputmode="decimal"></label></div>
@@ -415,7 +416,18 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
   f.querySelectorAll('[name=nature]').forEach((r) => r.addEventListener('change', () => { toggleBuy(); toggleRest(); }));
   toggleBuy(); toggleRest();
   drawPhotos();
-  const toggleVehicle = () => { $('#vfields').hidden = f.elements.category.value !== 'vehicules'; };
+  // Les kilomètres ne s’affichent que pour un équipement qui a un compteur.
+  const toggleKm = () => {
+    const car = f.elements.category.value === 'vehicules';
+    const meter = car && unitOf(vehicleOf(f.elements.vehicleId.value));
+    f.querySelectorAll('.km').forEach((el) => { el.hidden = !car || (!meter && !el.querySelector('input').value); });
+  };
+  const toggleVehicle = () => {
+    const car = f.elements.category.value === 'vehicules';
+    $('#vfields').hidden = !car;
+    if (car) f.querySelector('details').open = true;
+    toggleKm();
+  };
   f.querySelectorAll('[name=category]').forEach((r) => r.addEventListener('change', toggleVehicle)); toggleVehicle();
   const drawChecks = () => {
     $('#checks').innerHTML = item.checklist.map((c, k) => `<label class="check-line"><input type="checkbox" data-k="${k}" ${c.done ? 'checked' : ''}> ${esc(c.label)}</label>`).join('');
@@ -448,15 +460,14 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
   const toggleDone = () => {
     const asked = f.elements.state.value === 'done' && item.state !== 'done' && f.elements.nature.value !== 'note';
     $('#donebox').hidden = !asked;
-    f.elements.lastDone.closest('label').hidden = asked;
-    if (asked && !f.elements.doneOn.value) f.elements.doneOn.value = f.elements.lastDone.value || M.today();
+    if (asked && !f.elements.doneOn.value) f.elements.doneOn.value = M.today();
     $('#donekm').hidden = f.elements.category.value !== 'vehicules' || !unitOf(vehicleOf(f.elements.vehicleId.value));
   };
   for (const name of ['state', 'vehicleId']) f.elements[name].addEventListener('change', toggleDone);
   f.querySelectorAll('[name=category], [name=nature]').forEach((r) => r.addEventListener('change', toggleDone));
   drawJobs(jobName(item.job));
   toggleDone();
-  f.elements.vehicleId.addEventListener('change', () => drawJobs(f.elements.job.value));
+  f.elements.vehicleId.addEventListener('change', () => { drawJobs(f.elements.job.value); toggleKm(); });
   let fromJob = false, autoTitle = '';
   f.elements.job.addEventListener('change', () => {
     const chosen = f.elements.job.value, what = f.elements.title;
@@ -497,7 +508,7 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
   };
   $('#del')?.addEventListener('click', (e) => {
     const b = e.currentTarget;
-    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Confirmer la suppression'; return; }
+    if (!b.dataset.sure) { b.dataset.sure = 1; const n = byId(item.id)?.history.length; b.textContent = n ? `Tout supprimer, avec ${n} ligne(s) d’historique ?` : 'Confirmer la suppression'; return; }
     const before = byId(item.id);
     store.remove(item.id); closeSheet();
     toast('Supprimé.', () => save(before));
@@ -509,7 +520,7 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     const old = item.materials;
     let next = {
       ...item, title, nature: f.nature.value, category: f.category.value, place: f.place.value, star: f.star.checked,
-      recur: { type: f.rtype.value, months: Math.max(1, Math.round(Number(f.months.value)) || 12), unit: f.elements.unit.value }, lastDone: f.lastDone.value || null,
+      recur: { type: f.rtype.value, months: Math.max(1, Math.round(Number(f.months.value)) || 12), unit: f.elements.unit.value },
       materials: readLinked(f, 'materials').map((m) => ({ ...m, bought: !!old.find((o) => o.name === m.name)?.bought })),
       note: f.note.value.trim(), state: item.state,
       estimate: M.amount(f.elements.estimate.value), ref: f.elements.ref.value.trim(), link: f.elements.link.value.trim(), undecided: f.nature.value === 'buy' && f.elements.undecided.checked,
@@ -524,7 +535,7 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     const moved = next.limit && next.limit !== item.limit && f.start.value === (item.start || '');
     next = M.schedule(next, (moved ? next.limit : f.start.value) || next.limit || null, Number(f.weeks.value) || 1);
     // Sans semaine choisie à la main, la dernière réalisation et le délai placent la tâche.
-    const redo = isNew || !item.start || next.lastDone !== item.lastDone || ['type', 'months', 'unit'].some((k) => next.recur[k] !== (item.recur[k] ?? (k === 'unit' ? 'm' : undefined)));
+    const redo = isNew || !item.start || ['type', 'months', 'unit'].some((k) => next.recur[k] !== (item.recur[k] ?? (k === 'unit' ? 'm' : undefined)));
     if (next.recur.type !== 'none' && next.lastDone && !next.limit && redo && f.start.value === (item.start || '')) next = M.schedule(next, M.planFrom(next.recur, next.lastDone), Number(f.weeks.value) || 1);
     const chosen = f.state.value;
     // Passer à « Fait » depuis la liste déroulante vaut une coche.
@@ -542,7 +553,7 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     } else {
       if (item.state === 'done' && chosen !== 'done') {
         const back = M.reopen(next);
-        next = { ...back, lastDone: next.lastDone === item.lastDone ? back.lastDone : next.lastDone };
+        next = back;
       }
       next.state = chosen;
     }
@@ -567,7 +578,16 @@ async function historySheet(id, hid) {
     <label class="field">Remarque<textarea name="remark" rows="3">${esc(h.remark)}</textarea></label>
     <label class="btn">📷 Photo<input type="file" accept="image/*" id="file" hidden></label>
     <div class="photos" id="photos"></div>
-    <div class="actions"><button type="button" data-open>Ouvrir la fiche</button><button class="primary">Enregistrer</button></div></form>`);
+    <div class="actions"><button type="button" data-open>Ouvrir la fiche</button><button class="primary">Enregistrer</button></div>
+    <button type="button" class="danger wide" id="delline">Supprimer cette ligne</button></form>`);
+  $('#delline').onclick = async (e) => {
+    const b = e.currentTarget;
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Confirmer : supprimer cette ligne seulement'; return; }
+    const next = M.removeHistory(item, hid);
+    await save(next);
+    closeSheet();
+    toast(next.start && next.start !== item.start ? 'Ligne supprimée. Échéance : semaine du ' + dmy(next.start) + '.' : 'Ligne supprimée.', () => save(item));
+  };
   const show = (u) => { if (u && $('#photos')) $('#photos').innerHTML = `<figure><img src="${esc(u)}" alt="Photo jointe"></figure>`; };
   if (h.photo) store.getPhoto(h.photo).then(show);
   $('#file').onchange = async (e) => { if (e.target.files[0]) { photo = await shrink(e.target.files[0]); show(photo); } };

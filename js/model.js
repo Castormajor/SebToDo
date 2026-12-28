@@ -275,6 +275,19 @@ export function correctHistory(item, history) {
   if (everyKm && km(after) !== null && (km(after) !== km(before) || after.date !== before.date)) next.dueKm = km(after) + everyKm;
   return next;
 }
+// Retire une seule ligne de l'historique. La programmation reste ; son échéance se recale
+// sur la réalisation précédente quand on retire la dernière.
+export function removeHistory(item, id) {
+  const gone = item.history.find((h) => h.id === id);
+  const history = item.history.filter((h) => h.id !== id);
+  if (!gone) return item;
+  if (!history.length) return { ...item, history, lastDone: null, state: item.state === 'done' ? 'todo' : item.state };
+  const next = correctHistory(item, history);
+  // Le compteur dû venait de la ligne retirée et la précédente n'en a pas : on l'efface.
+  const everyKm = Number(item.everyKm) || 0;
+  if (everyKm && gone.km != null && item.dueKm === gone.km + everyKm && next.dueKm === item.dueKm) next.dueKm = null;
+  return next;
+}
 export function complete(item, doneOn = today(), mileage = null) {
   const checks = (item.checklist || []).filter((c) => c.done).map((c) => c.label);
   const history = [...item.history, { id: uid(), date: doneOn, cost: '', remark: '', photo: null, km: mileage, checks }];
