@@ -251,6 +251,30 @@ export function reopen(item) {
   const history = item.history.slice(0, -1);
   return { ...item, history, lastDone: history[history.length - 1]?.date || null };
 }
+// Réalisation saisie avec sa date. Plus ancienne que la dernière connue, elle rejoint
+// l'historique sans déplacer la prochaine échéance.
+export function completeAt(item, doneOn, mileage = null) {
+  const done = complete(item, doneOn, mileage);
+  const latest = item.history.map((h) => h.date).sort().at(-1);
+  if (!latest || doneOn >= latest) return done;
+  const history = [...done.history].sort((a, b) => a.date.localeCompare(b.date));
+  return { ...item, history, state: item.state === 'done' ? 'done' : 'todo' };
+}
+// Historique corrigé : si la dernière réalisation change (date ou compteur), l'échéance suit.
+// « Chaque année à la même période » garde sa date.
+export function correctHistory(item, history) {
+  const last = (list) => [...list].sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+  const before = last(item.history), after = last(history);
+  let next = { ...item, history, lastDone: after.date };
+  if (after.date !== before.date && item.recur.type === 'interval') {
+    next = schedule(next, monday(addDelay(after.date, item.recur)), duration(item));
+    if (item.limit) next.limit = addDelay(after.date, item.recur);
+  }
+  const everyKm = Number(item.everyKm) || 0;
+  const km = (h) => h.km ?? null;
+  if (everyKm && km(after) !== null && (km(after) !== km(before) || after.date !== before.date)) next.dueKm = km(after) + everyKm;
+  return next;
+}
 export function complete(item, doneOn = today(), mileage = null) {
   const checks = (item.checklist || []).filter((c) => c.done).map((c) => c.label);
   const history = [...item.history, { id: uid(), date: doneOn, cost: '', remark: '', photo: null, km: mileage, checks }];

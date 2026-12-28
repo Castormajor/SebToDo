@@ -75,3 +75,7 @@ Réglages > Sauvegarde > Exporter une sauvegarde, avant l'étape 2. Après la co
 - Toutes les pages sous `TONNOM.github.io` partagent le même espace dans le navigateur. N'y publie pas, à côté, une page contenant du code que tu ne connais pas.
 
 Version 1.12 : un lien d’achat sur chaque ligne « Matériel à acheter » (bouton « Voir » dans Achats), date du relevé de compteur au choix, délai entre deux relevés réglable sur chaque équipement.
+
+Version 1.13 : en mettant le suivi sur « Fait » dans le formulaire, on choisit la date de réalisation et le compteur de ce jour-là ; la prochaine échéance part de cette date. La coche reste à la date du jour.
+
+Version 1.14 : corriger la dernière réalisation dans l’Historique (date ou compteur) recalcule la prochaine échéance.

@@ -11,7 +11,7 @@ const wide = matchMedia('(min-width: 900px)');
 // Tout texte saisi passe par esc() avant d'entrer dans le HTML.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cat = (id) => M.CATEGORIES.find((c) => c.id === id) || M.CATEGORIES.at(-1);
-const VERSION = '1.12 (28 décembre 2026)';
+const VERSION = '1.14 (28 décembre 2026)';
 const ICONS = {
   dash: '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5" rx="2"/><rect x="13.5" y="11" width="7.5" height="10" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/>',
   tasks: '<path d="m3 6 2 2 3-3.5M3 13l2 2 3-3.5M11 6h10M11 13h10M11 20h10"/><circle cx="5" cy="20" r="1.5"/>',
@@ -390,6 +390,8 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
         <label class="field">Unité<select name="unit"><option value="m">mois</option><option value="w" ${item.recur.unit === 'w' ? 'selected' : ''}>semaines</option></select></label></div>
       <label class="field">Dernière fois fait<input type="date" name="lastDone" value="${esc(item.lastDone || '')}"></label>
       <label class="field">Suivi<select name="state">${Object.entries(M.STATES).map(([v, l]) => `<option value="${v}" ${v === item.state ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <div class="row" id="donebox" hidden><label class="field">Réalisé le<input type="date" name="doneOn" max="${M.today()}"></label>
+        <label class="field" id="donekm"><span data-unit="Compteur ce jour-là">Compteur ce jour-là</span><input name="doneKm" inputmode="decimal"></label></div>
       ${rows('materials', 'Matériel à acheter', item.materials.map((m) => m.name), undefined, item.materials.map((m) => m.link || ''))}
       <label class="field">Remarque<textarea name="note" rows="2">${esc(item.note)}</textarea></label>
     </details>
@@ -442,7 +444,18 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     const unit = unitOf(vehicleOf(f.elements.vehicleId.value));
     f.querySelectorAll('[data-unit]').forEach((el) => { el.textContent = el.dataset.unit + (unit ? ` (${unit})` : ''); });
   };
+  // « Fait » choisi à la main : on demande quand, pour reprendre un historique.
+  const toggleDone = () => {
+    const asked = f.elements.state.value === 'done' && item.state !== 'done' && f.elements.nature.value !== 'note';
+    $('#donebox').hidden = !asked;
+    f.elements.lastDone.closest('label').hidden = asked;
+    if (asked && !f.elements.doneOn.value) f.elements.doneOn.value = f.elements.lastDone.value || M.today();
+    $('#donekm').hidden = f.elements.category.value !== 'vehicules' || !unitOf(vehicleOf(f.elements.vehicleId.value));
+  };
+  for (const name of ['state', 'vehicleId']) f.elements[name].addEventListener('change', toggleDone);
+  f.querySelectorAll('[name=category], [name=nature]').forEach((r) => r.addEventListener('change', toggleDone));
   drawJobs(jobName(item.job));
+  toggleDone();
   f.elements.vehicleId.addEventListener('change', () => drawJobs(f.elements.job.value));
   let fromJob = false, autoTitle = '';
   f.elements.job.addEventListener('change', () => {
@@ -515,8 +528,18 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     if (next.recur.type !== 'none' && next.lastDone && !next.limit && redo && f.start.value === (item.start || '')) next = M.schedule(next, M.planFrom(next.recur, next.lastDone), Number(f.weeks.value) || 1);
     const chosen = f.state.value;
     // Passer à « Fait » depuis la liste déroulante vaut une coche.
-    if (chosen === 'done' && item.state !== 'done') next = finish(next);
-    else {
+    let planned = '';
+    if (chosen === 'done' && item.state !== 'done' && next.nature !== 'note') {
+      const doneOn = f.elements.doneOn.value || M.today(), past = doneOn < M.today();
+      if (doneOn > M.today()) return toast('La date de réalisation ne peut pas être dans le futur.');
+      const vehicle = vehicleOf(next.vehicleId);
+      // Sans saisie, le compteur de la fiche ne vaut que pour une réalisation du jour.
+      const km = unitOf(vehicle) ? num(f.elements.doneKm.value) ?? (past ? null : vehicle.mileage) : null;
+      // Pour une reprise d'historique, la semaine prévue ne compte pas dans la suite.
+      if (past && isNew) next = M.schedule(next, null);
+      next = M.completeAt(next, doneOn, km);
+      if (next.state !== 'done' && next.start) planned = 'Enregistré. Prochaine fois : semaine du ' + dmy(next.start) + '.';
+    } else {
       if (item.state === 'done' && chosen !== 'done') {
         const back = M.reopen(next);
         next = { ...back, lastDone: next.lastDone === item.lastDone ? back.lastDone : next.lastDone };
@@ -527,6 +550,7 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     for (const p of removed) if (!added.some((a) => a.id === p)) await store.removePhoto(p);
     await save(next);
     closeSheet();
+    if (planned) toast(planned);
   };
 }
 
@@ -536,7 +560,7 @@ async function historySheet(id, hid) {
   if (!h) return;
   let photo = null;
   sheet(`<form id="f"><header><h2>${esc(item.title)}</h2><button type="button" data-x aria-label="Fermer">×</button></header>
-    <label class="field">Fait le<input type="date" name="date" value="${esc(h.date)}" required></label>
+    <label class="field">Fait le<input type="date" name="date" value="${esc(h.date)}" max="${M.today()}" required></label>
     ${item.vehicleId && unitOf(vehicleOf(item.vehicleId)) ? `<label class="field">Compteur ce jour-là<input name="km" inputmode="decimal" value="${esc(h.km ?? '')}"></label>` : ''}
     ${h.checks?.length ? `<p class="hint">Contrôlé : ${esc(h.checks.join(', '))}</p>` : ''}
     <label class="field">Coût en euros<input name="cost" inputmode="decimal" value="${esc(h.cost)}"></label>
@@ -551,11 +575,14 @@ async function historySheet(id, hid) {
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target;
+    if (f.date.value > M.today()) return toast('La date de réalisation ne peut pas être dans le futur.');
     let ref = h.photo;
     if (photo) { ref = M.uid(); await store.savePhoto(ref, photo); }
     const history = item.history.map((x) => (x.id === hid ? { ...x, date: f.date.value, cost: f.cost.value.trim(), remark: f.remark.value.trim(), photo: ref, ...(f.km ? { km: num(f.km.value) } : {}) } : x));
-    await save({ ...item, history, lastDone: history.map((x) => x.date).sort().at(-1) });
+    const next = M.correctHistory(item, history);
+    await save(next);
     closeSheet();
+    if (next.start && next.start !== item.start) toast('Échéance recalculée : semaine du ' + dmy(next.start) + '.');
   };
 }
 
