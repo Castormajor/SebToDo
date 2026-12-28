@@ -91,6 +91,8 @@ body.reporting #report{display:block;max-width:900px;margin:0 auto;padding:16px;
 .filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px} .filters button{border-radius:22px;font-size:13px;font-weight:700} .filters .on{background:var(--accent);color:var(--on)}
 .rows{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--soft)} .rows>div{display:flex;flex-direction:column;gap:6px}
 .line{display:flex;gap:4px;align-items:flex-start} .line textarea{flex:1;color:var(--ink);resize:none;field-sizing:content;min-height:44px;line-height:1.4;padding:10px} .line button{width:40px;padding:0;flex:none}
+.line{flex-wrap:wrap} .line textarea{min-width:0;flex-basis:0} .line [data-row=link]{width:48px} .line [data-row=link][aria-expanded=true]{border-color:currentColor;font-weight:600}
+.line .rowlink{flex-basis:100%;min-height:44px;padding:10px;font-size:16px;color:var(--ink)} .line .rowlink[hidden]{display:none}
 .line:first-child [data-row=up],.line:last-child [data-row=down],.job:first-child [data-row=up],.job:last-child [data-row=down]{visibility:hidden}
 @media (max-width:359px){#top{flex-wrap:nowrap;padding-left:8px;padding-right:8px}#top .arrow{min-width:30px}#top button{min-width:34px;padding:6px}#tools{gap:2px}#top h1{font-size:18px}#herename{display:none}#top .brand{min-width:0}}
 #splash{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;gap:24px;align-items:center;justify-content:center;background:#12365c;color:#fff;animation:splash 2s ease-in .4s forwards}
@@ -120,3 +122,9 @@ p.hint.late{color:var(--late)}
 .chip.gear{background:#0f6e66;color:#fff;font-size:14px;font-weight:700;padding:3px 10px;white-space:normal}
 #rest{display:flex;flex-direction:column;gap:12px} #rest[hidden]{display:none}
 #heading{cursor:pointer}
+/* Ligne de matériel : le nom sur toute la largeur, les boutons dessous. */
+.rows[data-links] .line textarea{flex-basis:100%}
+.rows[data-links] .line [data-row=link]{order:1;margin-right:auto;width:64px}
+.rows[data-links] .line button{order:2;min-height:40px} .rows[data-links] .line .rowlink{order:3}
+.rows[data-links]>div{gap:14px}
+#meter{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end} #meter .field{flex:1 1 40%;min-width:0} #meter input{width:100%;min-width:0;box-sizing:border-box} #meter button{flex:1 1 100%}

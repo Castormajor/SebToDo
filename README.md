@@ -73,3 +73,5 @@ Réglages > Sauvegarde > Exporter une sauvegarde, avant l'étape 2. Après la co
 - Ne dépose jamais un fichier de sauvegarde sur GitHub.
 - N'importe que des sauvegardes que tu as téléchargées toi-même.
 - Toutes les pages sous `TONNOM.github.io` partagent le même espace dans le navigateur. N'y publie pas, à côté, une page contenant du code que tu ne connais pas.
+
+Version 1.12 : un lien d’achat sur chaque ligne « Matériel à acheter » (bouton « Voir » dans Achats), date du relevé de compteur au choix, délai entre deux relevés réglable sur chaque équipement.

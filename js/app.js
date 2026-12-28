@@ -11,7 +11,7 @@ const wide = matchMedia('(min-width: 900px)');
 // Tout texte saisi passe par esc() avant d'entrer dans le HTML.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cat = (id) => M.CATEGORIES.find((c) => c.id === id) || M.CATEGORIES.at(-1);
-const VERSION = '1.11 (27 décembre 2026)';
+const VERSION = '1.12 (28 décembre 2026)';
 const ICONS = {
   dash: '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5" rx="2"/><rect x="13.5" y="11" width="7.5" height="10" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/>',
   tasks: '<path d="m3 6 2 2 3-3.5M3 13l2 2 3-3.5M11 6h10M11 13h10M11 20h10"/><circle cx="5" cy="20" r="1.5"/>',
@@ -34,10 +34,15 @@ document.querySelectorAll('#splash [data-ic]').forEach((el) => { el.innerHTML = 
 document.querySelector('#splash').addEventListener('animationend', (e) => e.currentTarget.remove());
 setTimeout(() => document.querySelector('#splash')?.remove(), 3000);
 // Lignes de saisie : une par entrée, avec monter, retirer et ajouter.
-const rowHtml = (values, labels) => `<div class="line">${labels.map((label, k) => `<textarea rows="1" aria-label="${esc(label)}" placeholder="${esc(label)}">${esc(values[k] ?? '')}</textarea>`).join('')}<button type="button" data-row="up" aria-label="Monter">↑</button><button type="button" data-row="down" aria-label="Descendre">↓</button><button type="button" data-row="rm" aria-label="Retirer">×</button></div>`;
-const rows = (name, title, values, labels = [title]) => `<div class="rows" data-rows="${name}" data-labels="${esc(labels.join('|'))}"><span>${esc(title)}</span><div>${values.map((v) => rowHtml([].concat(v), labels)).join('')}</div><button type="button" data-row="add">+ Ajouter une ligne</button></div>`;
+const rowHtml = (values, labels, link) => `<div class="line">${labels.map((label, k) => `<textarea rows="1" aria-label="${esc(label)}" placeholder="${esc(label)}">${esc(values[k] ?? '')}</textarea>`).join('')}<button type="button" data-row="up" aria-label="Monter">↑</button><button type="button" data-row="down" aria-label="Descendre">↓</button><button type="button" data-row="rm" aria-label="Retirer">×</button>${link === undefined ? '' : `<button type="button" data-row="link" aria-label="Lien d’achat" aria-expanded="${!!link}">Lien</button><input class="rowlink" inputmode="url" aria-label="Lien d’achat" placeholder="Adresse de la page (https://…)" value="${esc(link)}" ${link ? '' : 'hidden'}>`}</div>`;
+const rows = (name, title, values, labels = [title], links) => `<div class="rows" data-rows="${name}" data-labels="${esc(labels.join('|'))}"${links ? ' data-links="1"' : ''}><span>${esc(title)}</span><div>${values.map((v, k) => rowHtml([].concat(v), labels, links?.[k])).join('')}</div><button type="button" data-row="add">+ Ajouter une ligne</button></div>`;
 const readPairs = (root, name) => [...root.querySelectorAll(`[data-rows="${name}"] .line`)].map((l) => [...l.querySelectorAll('textarea')].map((t) => t.value.replace(/\s+/g, ' ').trim()));
 const readRows = (root, name) => readPairs(root, name).map((r) => r[0]).filter(Boolean);
+// Un partage depuis un magasin colle souvent du texte avec l’adresse : on ne garde que l’adresse.
+const readLinked = (root, name) => [...root.querySelectorAll(`[data-rows="${name}"] .line`)].map((l) => {
+  const typed = l.querySelector('.rowlink').value.trim();
+  return { name: l.querySelector('textarea').value.replace(/\s+/g, ' ').trim(), link: M.firstLink(typed) || typed };
+}).filter((r) => r.name);
 const fillRows = (root, name, values) => {
   const box = root.querySelector(`[data-rows="${name}"]`);
   box.children[1].innerHTML = values.map((v) => rowHtml([].concat(v), box.dataset.labels.split('|'))).join('');
@@ -224,7 +229,7 @@ function vehiclesView() {
     ...type.fields.map((n) => [n, value(n)]), ...v.fields.filter((f) => !type.fields.includes(f.name)).map((f) => [f.name, f.value]), ['Notes', v.notes]].filter(([, x]) => x);
   return `<div class="period"><button data-act="vehicle" data-id="" aria-label="Retour à la liste">‹</button><div class="label"><strong>${esc(v.name)}</strong></div>
       <button data-act="editvehicle" data-id="${esc(v.id)}" aria-label="Modifier la fiche">✎</button></div>
-    ${type.meter ? `<form id="meter" class="card"><label class="field">Compteur (${esc(type.meter)})<input name="km" inputmode="decimal" value="${esc(v.mileage)}"></label><button>Relever</button></form><p class="hint${M.staleReading(v) ? ' late' : ''}">${v.mileageDate ? 'Dernier relevé le ' + esc(dmy(v.mileageDate)) : 'Date du dernier relevé inconnue'}${M.staleReading(v) ? ' : à mettre à jour.' : '.'}</p>` : ''}
+    ${type.meter ? `<form id="meter" class="card"><label class="field">Compteur (${esc(type.meter)})<input name="km" inputmode="decimal" value="${esc(v.mileage)}"></label><label class="field">Relevé le<input type="date" name="date" value="${M.today()}" max="${M.today()}"></label><button>Relever</button></form><p class="hint${M.staleReading(v) ? ' late' : ''}">${v.mileageDate ? 'Dernier relevé le ' + esc(dmy(v.mileageDate)) : 'Date du dernier relevé inconnue'}${M.staleReading(v) ? ' : à mettre à jour.' : '.'}</p>` : ''}
     <dl class="info card">${info.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('')}</dl>
     <button class="wide" data-act="report" data-id="${esc(v.id)}">Rapport d’entretien</button>
     <div id="vphotos" class="photos"></div>
@@ -265,7 +270,9 @@ function render() {
     e.preventDefault();
     const v = vehicleOf(state.vehicle), km = num(meter.elements.km.value);
     if (km === null) return toast('Saisis un nombre.');
-    store.saveVehicle({ ...v, mileage: km, mileageDate: M.today() }); toast('Compteur relevé.', () => store.saveVehicle(v));
+    const date = meter.elements.date.value || M.today();
+    if (date > M.today()) return toast('La date du relevé ne peut pas être dans le futur.');
+    store.saveVehicle({ ...v, mileage: km, mileageDate: date }); toast('Compteur relevé.', () => store.saveVehicle(v));
   };
   $('#nav').innerHTML = Object.entries(VIEWS).map(([k, [label, , glyph]]) => `<button data-act="view" data-v="${k}" class="${k === 'month' ? 'pc' : ''}" aria-label="${label}" title="${label}" ${state.view === k ? 'aria-current="page"' : ''}><span class="tab t-${k}">${icon(glyph)}</span></button>`).join('');
 }
@@ -383,7 +390,7 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
         <label class="field">Unité<select name="unit"><option value="m">mois</option><option value="w" ${item.recur.unit === 'w' ? 'selected' : ''}>semaines</option></select></label></div>
       <label class="field">Dernière fois fait<input type="date" name="lastDone" value="${esc(item.lastDone || '')}"></label>
       <label class="field">Suivi<select name="state">${Object.entries(M.STATES).map(([v, l]) => `<option value="${v}" ${v === item.state ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      ${rows('materials', 'Matériel à acheter', item.materials.map((m) => m.name))}
+      ${rows('materials', 'Matériel à acheter', item.materials.map((m) => m.name), undefined, item.materials.map((m) => m.link || ''))}
       <label class="field">Remarque<textarea name="note" rows="2">${esc(item.note)}</textarea></label>
     </details>
     </div>
@@ -490,7 +497,7 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     let next = {
       ...item, title, nature: f.nature.value, category: f.category.value, place: f.place.value, star: f.star.checked,
       recur: { type: f.rtype.value, months: Math.max(1, Math.round(Number(f.months.value)) || 12), unit: f.elements.unit.value }, lastDone: f.lastDone.value || null,
-      materials: readRows(f, 'materials').map((name) => ({ name, bought: !!old.find((m) => m.name === name)?.bought })),
+      materials: readLinked(f, 'materials').map((m) => ({ ...m, bought: !!old.find((o) => o.name === m.name)?.bought })),
       note: f.note.value.trim(), state: item.state,
       estimate: M.amount(f.elements.estimate.value), ref: f.elements.ref.value.trim(), link: f.elements.link.value.trim(), undecided: f.nature.value === 'buy' && f.elements.undecided.checked,
     };
@@ -565,6 +572,7 @@ function vehicleSheet(id) {
     <div class="row">${text('registration', 'Immatriculation / N° de série', v.registration)}${text('energy', 'Énergie', v.energy)}</div>
     <div class="row">${text('firstDate', 'Mise en circulation', v.firstDate, 'type="date"')}${text('mileage', 'Compteur', v.mileage, 'inputmode="decimal"')}</div>
     <div class="row">${text('purchaseDate', 'Date d’achat', v.purchaseDate, 'type="date"')}${text('warrantyEnd', 'Fin de garantie', v.warrantyEnd, 'type="date"')}</div>
+    <label class="field" data-f="meterMonths">Relevé du compteur à refaire tous les<select name="meterMonths">${[1, 2, 3, 6, 12, 24].map((n) => `<option value="${n}" ${n === M.meterMonths(v) ? 'selected' : ''}>${n} mois</option>`).join('')}</select></label>
     <div id="tfields"></div>
     ${rows('extra', 'Autres informations', [], ['Nom', 'Valeur'])}
     <label class="field">Notes<textarea name="notes" rows="2">${esc(v.notes)}</textarea></label>
@@ -584,6 +592,7 @@ function vehicleSheet(id) {
     extraReady = true;
     // Sans compteur : ni énergie, ni mise en circulation, ni relevé.
     for (const n of ['energy', 'firstDate', 'mileage']) form.querySelector(`[data-f="${n}"]`).hidden = !t.meter && !v[n];
+    form.querySelector('[data-f="meterMonths"]').hidden = !t.meter;
   };
   form.querySelectorAll('[name=type]').forEach((r) => r.addEventListener('change', drawType));
   drawType();
@@ -621,7 +630,7 @@ function vehicleSheet(id) {
     for (const p of removed) if (!added.some((a) => a.id === p)) await store.removePhoto(p);
     const next = { ...v, name, type: f.type.value, brand: f.brand.value.trim(), model: f.model.value.trim(), registration: f.registration.value.trim(), energy: f.energy.value.trim(),
       firstDate: f.firstDate.value, mileage: num(f.mileage.value) ?? 0,
-      mileageDate: !num(f.mileage.value) ? '' : isNew || num(f.mileage.value) !== v.mileage ? M.today() : v.mileageDate || '', purchaseDate: f.purchaseDate.value, warrantyEnd: f.warrantyEnd.value, fields, notes: f.notes.value.trim() };
+      mileageDate: !num(f.mileage.value) ? '' : isNew || num(f.mileage.value) !== v.mileage ? M.today() : v.mileageDate || '', meterMonths: Number(f.meterMonths.value), purchaseDate: f.purchaseDate.value, warrantyEnd: f.warrantyEnd.value, fields, notes: f.notes.value.trim() };
     await store.saveVehicle(next);
     const w = M.warrantyItem(next, byId('gar-' + next.id));
     if (w.item) await store.save(w.item);
@@ -942,8 +951,14 @@ dlg.addEventListener('click', (e) => {
   if (!b) return;
   const box = b.closest('.rows'), line = b.closest('.line, .job');
   if (b.dataset.row === 'add') {
-    box.children[1].insertAdjacentHTML('beforeend', rowHtml([], box.dataset.labels.split('|')));
+    box.children[1].insertAdjacentHTML('beforeend', rowHtml([], box.dataset.labels.split('|'), box.dataset.links ? '' : undefined));
     return box.children[1].lastElementChild.querySelector('textarea').focus();
+  }
+  if (b.dataset.row === 'link') {
+    const input = line.querySelector('.rowlink');
+    input.hidden = !input.hidden; b.setAttribute('aria-expanded', !input.hidden);
+    if (!input.hidden) input.focus();
+    return;
   }
   if (b.dataset.row === 'rm') line.remove();
   else if (b.dataset.row === 'down') line.nextElementSibling?.after(line);

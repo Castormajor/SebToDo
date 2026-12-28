@@ -70,8 +70,9 @@ export const DEFAULT_TEMPLATES = [
 export function newVehicle(fields = {}) {
   return { id: uid(), type: 'voiture', name: '', brand: '', model: '', registration: '', energy: '', firstDate: '', mileage: 0, mileageDate: '', notes: '', fields: [], photos: [], purchaseDate: '', warrantyEnd: '', invoice: [], ...fields };
 }
-// Un relevé de compteur de plus de trois mois, ou sans date, est à refaire.
-export const staleReading = (v, now = today()) => (v.mileageDate ? addMonths(v.mileageDate, 3) < now : v.mileage > 0);
+// Un relevé de compteur plus vieux que le délai de la fiche (3 mois par défaut), ou sans date, est à refaire.
+export const meterMonths = (v) => Number(v.meterMonths) || 3;
+export const staleReading = (v, now = today()) => (v.mileageDate ? addMonths(v.mileageDate, meterMonths(v)) < now : v.mileage > 0);
 export const addDelay = (date, recur) => {
   const n = Number(recur.months) || 1;
   return recur.unit === 'w' ? addWeeks(date, n) : addMonths(date, n);
@@ -296,7 +297,7 @@ export function shopping(items) {
   for (const i of items) {
     if (i.nature === 'buy' && !isDone(i)) out.push({ itemId: i.id, material: null, label: i.title, shop: SHOPS.includes(i.place) ? i.place : '', from: '', star: i.star, category: i.category, estimate: Number.isFinite(i.estimate) ? i.estimate : null, ref: i.ref || '', link: safeLink(i.link), undecided: !!i.undecided });
     if (i.nature === 'todo' && !isDone(i)) i.materials.forEach((m, k) => {
-      if (!m.bought) out.push({ itemId: i.id, material: k, label: m.name, shop: SHOPS[0], from: i.title, star: i.star, category: i.category });
+      if (!m.bought) out.push({ itemId: i.id, material: k, label: m.name, shop: SHOPS[0], from: i.title, star: i.star, category: i.category, link: safeLink(m.link) });
     });
   }
   return out.sort((a, b) => (b.star - a.star) || a.label.localeCompare(b.label, 'fr'));
