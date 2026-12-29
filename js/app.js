@@ -11,7 +11,7 @@ const wide = matchMedia('(min-width: 900px)');
 // Tout texte saisi passe par esc() avant d'entrer dans le HTML.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cat = (id) => M.CATEGORIES.find((c) => c.id === id) || M.CATEGORIES.at(-1);
-const VERSION = '1.16 (29 décembre 2026)';
+const VERSION = '1.17 (29 décembre 2026)';
 const ICONS = {
   dash: '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5" rx="2"/><rect x="13.5" y="11" width="7.5" height="10" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/>',
   tasks: '<path d="m3 6 2 2 3-3.5M3 13l2 2 3-3.5M11 6h10M11 13h10M11 20h10"/><circle cx="5" cy="20" r="1.5"/>',
@@ -210,7 +210,7 @@ function historyView() {
 function vehiclesView() {
   const v = vehicleOf(state.vehicle);
   if (!v) {
-    const list = state.vehicles.filter((x) => M.matches({ ...M.newItem(), title: `${x.name} ${x.brand} ${x.model} ${x.registration}` }, state.query));
+    const list = M.sortEquipment(state.vehicles, state.types).filter((x) => M.matches({ ...M.newItem(), title: `${x.name} ${x.brand} ${x.model} ${x.registration}` }, state.query));
     return list.map((x) => {
       const open = state.items.filter((i) => i.vehicleId === x.id && !M.isDone(i));
       const late = open.filter((i) => M.isLate(i) || (M.remaining(i, x) ?? 0) < 0).length;
@@ -367,7 +367,7 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
       <label class="check-line"><input type="checkbox" name="undecided" ${item.undecided ? 'checked' : ''}> À décider (pas sûr de l’acheter)</label>
     </fieldset>
     <fieldset id="vfields">
-      <label class="field">Équipement<select name="vehicleId"><option value="">Aucun</option>${state.vehicles.map((v) => `<option value="${esc(v.id)}" ${v.id === item.vehicleId ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+      <label class="field">Équipement<select name="vehicleId"><option value="">Aucun</option>${M.sortEquipment(state.vehicles, state.types).map((v) => `<option value="${esc(v.id)}" ${v.id === item.vehicleId ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
       <label class="field">Intervention<select name="job"></select></label>
       <label class="field">Modèle de checklist<select name="template"><option value="">Aucun</option>${item.checklist.length ? '<option value="keep">Checklist actuelle</option>' : ''}<option value="type">Points du type d’équipement</option>${state.templates.map((t, k) => `<option value="${k}">${esc(t.name)}</option>`).join('')}</select></label>
       <div id="checks"></div>

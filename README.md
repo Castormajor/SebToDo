@@ -83,3 +83,5 @@ Version 1.14 : corriger la dernière réalisation dans l’Historique (date ou c
 Version 1.15 : formulaire réorganisé, un seul bloc « Quand ? » (semaine ou compteur, puis rythme en temps ou en kilomètres) ; « Dernière fois fait » est retiré.
 
 Version 1.16 : supprimer une seule ligne de l’historique, sans toucher à la programmation ; la suppression d’une intervention annonce le nombre de lignes d’historique perdues.
+
+Version 1.17 : équipements triés, véhicules en tête puis les autres, par ordre alphabétique dans chaque groupe (liste et choix dans une intervention).

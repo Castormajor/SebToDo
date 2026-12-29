@@ -49,6 +49,11 @@ export function upgradeTypes(list) {
   out = out.some(same) ? out.map((t) => (same(t) && !t.jobs.length ? { ...t, jobs: chimney.jobs } : t)) : [...out, chimney];
   return out.map((t) => ({ ...t, catalog: 2 }));
 }
+// Véhicules (voiture, deux-roues ou compteur en km) en tête, puis le reste ; par nom dans chaque groupe.
+export function sortEquipment(list, types = DEFAULT_TYPES) {
+  const rank = (v) => { const t = typeOf(v, types); return t.id === 'voiture' || t.id === 'deuxroues' || t.meter === 'km' ? 0 : 1; };
+  return [...list].sort((a, b) => rank(a) - rank(b) || String(a.name).localeCompare(String(b.name), 'fr', { sensitivity: 'base', numeric: true }));
+}
 export function withUsedTypes(list, vehicles) {
   const types = upgradeTypes(list);
   const missing = vehicles.some((v) => v.type === 'materiel') && !types.some((t) => t.id === 'materiel');
