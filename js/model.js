@@ -10,7 +10,13 @@ export const CATEGORIES = [
 ];
 export const NATURES = { todo: 'À faire', buy: 'À acheter', note: 'Note' };
 export const STATES = { todo: 'À faire', doing: 'En cours', waiting: 'En attente', done: 'Fait' };
-export const SHOPS = ['Magasin de bricolage', 'Supermarché'];
+export const SHOPS = ['Magasin de bricolage', 'Supermarché', 'Site marchand'];
+// Une liste de lieux enregistrée avant la 1.21 reçoit « Site marchand » après les autres magasins.
+export function withOnlineShop(list) {
+  if (list.includes(SHOPS[2])) return list;
+  const after = Math.max(list.indexOf(SHOPS[0]), list.indexOf(SHOPS[1])) + 1;
+  return [...list.slice(0, after), SHOPS[2], ...list.slice(after)];
+}
 // meter : unité du compteur, ou '' quand l'équipement n'en a pas.
 // Interventions proposées par type : every + unit ('w' semaines, 'm' mois) préremplissent le délai, km le compteur.
 const job = (name, every = 0, unit = 'm', more = {}) => ({ name, every, unit, km: 0, ...more });
@@ -327,8 +333,16 @@ export const unscheduled = (items, due = new Set()) => items.filter((i) => i.nat
 export function safeLink(s) {
   const t = String(s || '').trim();
   if (!t) return '';
-  if (/^https?:\/\//i.test(t)) return t;
+  const found = firstLink(t);
+  if (found) return found;
   return /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(t) ? 'https://' + t : '';
+}
+// Ce qu'un achat reprend des lignes de matériel encore à acheter.
+export function fromMaterials(materials = []) {
+  const left = materials.filter((m) => !m.bought);
+  const main = left.find((m) => m.link) || left[0];
+  const priced = left.filter((m) => Number.isFinite(m.price));
+  return { link: main?.link || '', estimate: priced.length ? priced.reduce((n, m) => n + m.price, 0) : null, shop: main ? main.shop ?? SHOPS[0] : '' };
 }
 export const firstLink = (s) => String(s || '').match(/https?:\/\/\S+/i)?.[0] || '';
 export function estimated(rows) {
@@ -337,9 +351,9 @@ export function estimated(rows) {
 export function shopping(items) {
   const out = [];
   for (const i of items) {
-    if (i.nature === 'buy' && !isDone(i)) out.push({ itemId: i.id, material: null, label: i.title, shop: SHOPS.includes(i.place) ? i.place : '', from: '', star: i.star, category: i.category, estimate: Number.isFinite(i.estimate) ? i.estimate : null, ref: i.ref || '', link: safeLink(i.link), undecided: !!i.undecided });
+    if (i.nature === 'buy' && !isDone(i)) out.push({ itemId: i.id, material: null, label: i.title, shop: SHOPS.includes(i.place) ? i.place : '', from: '', star: i.star, category: i.category, estimate: Number.isFinite(i.estimate) ? i.estimate : fromMaterials(i.materials).estimate, ref: i.ref || '', link: safeLink(i.link || fromMaterials(i.materials).link), undecided: !!i.undecided });
     if (i.nature === 'todo' && !isDone(i)) i.materials.forEach((m, k) => {
-      if (!m.bought) out.push({ itemId: i.id, material: k, label: m.name, shop: SHOPS[0], from: i.title, star: i.star, category: i.category, link: safeLink(m.link) });
+      if (!m.bought) out.push({ itemId: i.id, material: k, label: m.name, shop: m.shop ?? SHOPS[0], from: i.title, star: i.star, category: i.category, estimate: Number.isFinite(m.price) ? m.price : null, link: safeLink(m.link) });
     });
   }
   return out.sort((a, b) => (b.star - a.star) || a.label.localeCompare(b.label, 'fr'));

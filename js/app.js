@@ -11,7 +11,7 @@ const wide = matchMedia('(min-width: 900px)');
 // Tout texte saisi passe par esc() avant d'entrer dans le HTML.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cat = (id) => M.CATEGORIES.find((c) => c.id === id) || M.CATEGORIES.at(-1);
-const VERSION = '1.17 (29 décembre 2026)';
+const VERSION = '1.23 (29 décembre 2026)';
 const ICONS = {
   dash: '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5" rx="2"/><rect x="13.5" y="11" width="7.5" height="10" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/>',
   tasks: '<path d="m3 6 2 2 3-3.5M3 13l2 2 3-3.5M11 6h10M11 13h10M11 20h10"/><circle cx="5" cy="20" r="1.5"/>',
@@ -34,14 +34,14 @@ document.querySelectorAll('#splash [data-ic]').forEach((el) => { el.innerHTML = 
 document.querySelector('#splash').addEventListener('animationend', (e) => e.currentTarget.remove());
 setTimeout(() => document.querySelector('#splash')?.remove(), 3000);
 // Lignes de saisie : une par entrée, avec monter, retirer et ajouter.
-const rowHtml = (values, labels, link) => `<div class="line">${labels.map((label, k) => `<textarea rows="1" aria-label="${esc(label)}" placeholder="${esc(label)}">${esc(values[k] ?? '')}</textarea>`).join('')}<button type="button" data-row="up" aria-label="Monter">↑</button><button type="button" data-row="down" aria-label="Descendre">↓</button><button type="button" data-row="rm" aria-label="Retirer">×</button>${link === undefined ? '' : `<button type="button" data-row="link" aria-label="Lien d’achat" aria-expanded="${!!link}">Lien</button><input class="rowlink" inputmode="url" aria-label="Lien d’achat" placeholder="Adresse de la page (https://…)" value="${esc(link)}" ${link ? '' : 'hidden'}>`}</div>`;
-const rows = (name, title, values, labels = [title], links) => `<div class="rows" data-rows="${name}" data-labels="${esc(labels.join('|'))}"${links ? ' data-links="1"' : ''}><span>${esc(title)}</span><div>${values.map((v, k) => rowHtml([].concat(v), labels, links?.[k])).join('')}</div><button type="button" data-row="add">+ Ajouter une ligne</button></div>`;
+const rowHtml = (values, labels, link, price, shop = M.SHOPS[0]) => `<div class="line">${labels.map((label, k) => `<textarea rows="1" aria-label="${esc(label)}" placeholder="${esc(label)}">${esc(values[k] ?? '')}</textarea>`).join('')}<button type="button" data-row="up" aria-label="Monter">↑</button><button type="button" data-row="down" aria-label="Descendre">↓</button><button type="button" data-row="rm" aria-label="Retirer">×</button>${link === undefined ? '' : `<button type="button" data-row="link" aria-label="Magasin, prix et lien d’achat" aria-expanded="${!!(link || price != null || shop !== M.SHOPS[0])}">Détails</button><select class="rowshop" aria-label="Magasin" ${link || price != null || shop !== M.SHOPS[0] ? '' : 'hidden'}>${[...M.SHOPS, ''].map((x) => `<option value="${esc(x)}" ${x === shop ? 'selected' : ''}>${esc(x || 'Sans magasin')}</option>`).join('')}</select><input class="rowprice" inputmode="decimal" aria-label="Prix estimé" placeholder="Prix estimé (€)" value="${esc(price ?? '')}" ${link || price != null || shop !== M.SHOPS[0] ? '' : 'hidden'}><input class="rowlink" inputmode="url" aria-label="Lien d’achat" placeholder="Adresse de la page (https://…)" value="${esc(link)}" ${link || price != null || shop !== M.SHOPS[0] ? '' : 'hidden'}><a class="next openlink" target="_blank" rel="noopener noreferrer" hidden>Ouvrir</a>`}</div>`;
+const rows = (name, title, values, labels = [title], links, prices, shops) => `<div class="rows" data-rows="${name}" data-labels="${esc(labels.join('|'))}"${links ? ' data-links="1"' : ''}><span>${esc(title)}</span><div>${values.map((v, k) => rowHtml([].concat(v), labels, links?.[k], prices?.[k], shops?.[k])).join('')}</div><button type="button" data-row="add">+ Ajouter une ligne</button></div>`;
 const readPairs = (root, name) => [...root.querySelectorAll(`[data-rows="${name}"] .line`)].map((l) => [...l.querySelectorAll('textarea')].map((t) => t.value.replace(/\s+/g, ' ').trim()));
 const readRows = (root, name) => readPairs(root, name).map((r) => r[0]).filter(Boolean);
 // Un partage depuis un magasin colle souvent du texte avec l’adresse : on ne garde que l’adresse.
 const readLinked = (root, name) => [...root.querySelectorAll(`[data-rows="${name}"] .line`)].map((l) => {
   const typed = l.querySelector('.rowlink').value.trim();
-  return { name: l.querySelector('textarea').value.replace(/\s+/g, ' ').trim(), link: M.firstLink(typed) || typed };
+  return { name: l.querySelector('textarea').value.replace(/\s+/g, ' ').trim(), link: M.firstLink(typed) || typed, price: M.amount(l.querySelector('.rowprice').value), shop: l.querySelector('.rowshop').value };
 }).filter((r) => r.name);
 const fillRows = (root, name, values) => {
   const box = root.querySelector(`[data-rows="${name}"]`);
@@ -160,7 +160,8 @@ function monthView() {
     const count = weeks.filter((w) => i.end && i.start <= w && i.end >= w).length;
     const bar = from >= 0 ? `<div class="bar c-${esc(cat(i.category).id)}" data-bar="${esc(i.id)}" style="grid-column:${from + 2}/span ${count}" title="Glisser pour déplacer">${M.duration(i)} sem.</div>` : '';
     const out = !bar && i.start ? `<small class="out" style="grid-column:2/-1">${M.isLate(i) ? 'En retard, prévu' : 'Prévu'} semaine ${M.weekNumber(i.start)}</small>` : '';
-    return `<div class="grow"><button class="gname" style="grid-column:1" data-act="edit" data-id="${esc(i.id)}">${i.star ? '★ ' : ''}${esc(i.title)}${M.isLate(i) ? ' <b class="late">retard</b>' : ''}</button>${bar}${out}</div>`;
+    const gear = vehicleOf(i.vehicleId);
+    return `<div class="grow"><button class="gname${gear ? ' gear2' : ''}" style="grid-column:1" data-act="edit" data-id="${esc(i.id)}">${i.star ? '★ ' : ''}${gear ? `<b>${esc(gear.name)}</b> : ` : ''}${esc(i.title)}${M.isLate(i) ? ' <b class="late">retard</b>' : ''}</button>${bar}${out}</div>`;
   };
   return `<div class="period">
       <button data-act="month" data-n="-1" aria-label="Mois précédent">‹</button>
@@ -251,8 +252,14 @@ async function showPhotos(box, ids) {
   if (box) box.innerHTML = urls.filter(Boolean).map((u) => `<figure><img src="${esc(u)}" alt="Photo jointe"></figure>`).join('');
 }
 
+let shownView = state.view;
 function render() {
   if (state.view === 'month' && !wide.matches) state.view = 'dash';
+  if (state.view !== shownView) {
+    shownView = state.view;
+    state.searching = false;
+    state.query = $('#q').value = '';
+  }
   const s = state.status;
   const dash = state.view === 'dash';
   $('#heading').textContent = dash ? 'Semaine ' + M.weekNumber(state.week) : VIEWS[state.view][0];
@@ -281,7 +288,33 @@ function render() {
 const dlg = $('#sheet');
 function sheet(html) {
   $('#sheet-body').innerHTML = html;
+  syncLinks();
+  addDateClear();
   if (!dlg.open) dlg.showModal();
+}
+// Bouton « Ouvrir » à côté de chaque lien d'achat, seulement quand l'adresse est utilisable.
+function syncLinks() {
+  $('#sheet-body').querySelectorAll('.openlink').forEach((a) => {
+    const url = M.safeLink((a.closest('.linkfield') || a.parentElement).querySelector('[name=link], .rowlink').value);
+    a.hidden = !url;
+    if (url) a.href = url; else a.removeAttribute('href');
+  });
+}
+$('#sheet-body').addEventListener('input', syncLinks);
+// Le sélecteur de date d'Android ne permet pas toujours de vider : bouton « Effacer » sous les dates facultatives.
+function addDateClear() {
+  $('#sheet-body').querySelectorAll('input[type=date]:not([required]):not([name=doneOn])').forEach((input) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'cleardate'; b.textContent = 'Effacer';
+    b.setAttribute('aria-label', 'Effacer la date');
+    const sync = () => { b.hidden = !input.value; };
+    input.addEventListener('input', sync); input.addEventListener('change', sync);
+    b.onclick = (e) => {
+      e.preventDefault(); input.value = ''; sync();
+      input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    input.after(b); sync();
+  });
 }
 const closeSheet = () => { dlg.close(); document.body.append($('#toast')); };
 const choice = (name, options, value) => `<div class="choices">${options.map(([v, label]) => `<label><input type="radio" name="${name}" value="${esc(v)}" ${v === value ? 'checked' : ''}><span>${esc(label)}</span></label>`).join('')}</div>`;
@@ -363,7 +396,7 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     <fieldset id="bfields">
       <label class="field">Coût estimé (€)<input name="estimate" inputmode="decimal" value="${esc(item.estimate ?? '')}"></label>
       <label class="field">Référence (modèle, code article)<input name="ref" value="${esc(item.ref)}" maxlength="200"></label>
-      <label class="field">Lien site<input name="link" inputmode="url" value="${esc(item.link)}"></label>
+      <div class="linkfield"><label class="field">Lien site<input name="link" inputmode="url" value="${esc(item.link)}"></label><a class="next openlink" target="_blank" rel="noopener noreferrer" hidden>Ouvrir</a></div>
       <label class="check-line"><input type="checkbox" name="undecided" ${item.undecided ? 'checked' : ''}> À décider (pas sûr de l’acheter)</label>
     </fieldset>
     <fieldset id="vfields">
@@ -393,7 +426,7 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
       <label class="field">Suivi<select name="state">${Object.entries(M.STATES).map(([v, l]) => `<option value="${v}" ${v === item.state ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <div class="row" id="donebox" hidden><label class="field">Réalisé le<input type="date" name="doneOn" max="${M.today()}"></label>
         <label class="field" id="donekm"><span data-unit="Compteur ce jour-là">Compteur ce jour-là</span><input name="doneKm" inputmode="decimal"></label></div>
-      ${rows('materials', 'Matériel à acheter', item.materials.map((m) => m.name), undefined, item.materials.map((m) => m.link || ''))}
+      ${rows('materials', 'Matériel à acheter', item.materials.map((m) => m.name), undefined, item.materials.map((m) => m.link || ''), item.materials.map((m) => m.price), item.materials.map((m) => m.shop))}
       <label class="field">Remarque<textarea name="note" rows="2">${esc(item.note)}</textarea></label>
     </details>
     </div>
@@ -413,8 +446,17 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
     $('#moreb').setAttribute('aria-expanded', unfolded);
   };
   $('#moreb').onclick = () => { unfolded = !unfolded; toggleRest(); };
-  f.querySelectorAll('[name=nature]').forEach((r) => r.addEventListener('change', () => { toggleBuy(); toggleRest(); }));
-  toggleBuy(); toggleRest();
+  // Une tâche qui devient un achat garde le lien, le prix et le magasin de son matériel.
+  const carry = (withShop) => {
+    if (f.elements.nature.value !== 'buy') return;
+    const from = M.fromMaterials(readLinked(f, 'materials').map((m) => ({ ...m, bought: !!item.materials.find((o) => o.name === m.name)?.bought })));
+    if (!f.elements.link.value.trim()) f.elements.link.value = from.link;
+    if (!f.elements.estimate.value.trim() && from.estimate !== null) f.elements.estimate.value = from.estimate;
+    if (withShop && !f.elements.place.value && from.shop) f.elements.place.value = from.shop;
+    syncLinks();
+  };
+  f.querySelectorAll('[name=nature]').forEach((r) => r.addEventListener('change', () => { toggleBuy(); toggleRest(); carry(true); }));
+  toggleBuy(); toggleRest(); carry(false);
   drawPhotos();
   // Les kilomètres ne s’affichent que pour un équipement qui a un compteur.
   const toggleKm = () => {
@@ -523,7 +565,7 @@ function editSheet(id, preset = {}, sharedPhoto = null) {
       recur: { type: f.rtype.value, months: Math.max(1, Math.round(Number(f.months.value)) || 12), unit: f.elements.unit.value },
       materials: readLinked(f, 'materials').map((m) => ({ ...m, bought: !!old.find((o) => o.name === m.name)?.bought })),
       note: f.note.value.trim(), state: item.state,
-      estimate: M.amount(f.elements.estimate.value), ref: f.elements.ref.value.trim(), link: f.elements.link.value.trim(), undecided: f.nature.value === 'buy' && f.elements.undecided.checked,
+      estimate: M.amount(f.elements.estimate.value), ref: f.elements.ref.value.trim(), link: M.firstLink(f.elements.link.value) || f.elements.link.value.trim(), undecided: f.nature.value === 'buy' && f.elements.undecided.checked,
     };
     const car = next.category === 'vehicules';
     if (car) {
@@ -1002,9 +1044,10 @@ dlg.addEventListener('click', (e) => {
     return box.children[1].lastElementChild.querySelector('textarea').focus();
   }
   if (b.dataset.row === 'link') {
-    const input = line.querySelector('.rowlink');
-    input.hidden = !input.hidden; b.setAttribute('aria-expanded', !input.hidden);
-    if (!input.hidden) input.focus();
+    const inputs = ['.rowshop', '.rowprice', '.rowlink'].map((c) => line.querySelector(c));
+    const show = inputs[0].hidden;
+    inputs.forEach((x) => { x.hidden = !show; }); b.setAttribute('aria-expanded', show);
+    if (show) inputs[0].focus();
     return;
   }
   if (b.dataset.row === 'rm') line.remove();
@@ -1078,7 +1121,7 @@ render();
 let backupAsked = false;
 store.start(
   ({ items, vehicles, places, templates, types, prefs }) => {
-    Object.assign(state, { items: items.map((i) => ({ ...M.newItem(), ...i })), vehicles: vehicles.map((v) => ({ ...M.newVehicle(), ...v })), places, templates, types: M.withUsedTypes(types, vehicles), prefs });
+    Object.assign(state, { items: items.map((i) => ({ ...M.newItem(), ...i })), vehicles: vehicles.map((v) => ({ ...M.newVehicle(), ...v })), places: M.withOnlineShop(places), templates, types: M.withUsedTypes(types, vehicles), prefs });
     // Ne pas redessiner la fiche pendant qu'on tape le compteur.
     if (document.activeElement?.name !== 'km' || dlg.open) render();
   },

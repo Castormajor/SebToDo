@@ -85,3 +85,15 @@ Version 1.15 : formulaire réorganisé, un seul bloc « Quand ? » (semaine ou c
 Version 1.16 : supprimer une seule ligne de l’historique, sans toucher à la programmation ; la suppression d’une intervention annonce le nombre de lignes d’historique perdues.
 
 Version 1.17 : équipements triés, véhicules en tête puis les autres, par ordre alphabétique dans chaque groupe (liste et choix dans une intervention).
+
+Version 1.18 : texte de la recherche lisible sur ordinateur ; dans le planning mensuel, nom de l’équipement devant l’intervention, sur deux lignes au besoin.
+
+Version 1.19 : bouton « Ouvrir » à côté du lien d’achat dans la fiche ; un partage collé avec du texte ne garde que l’adresse.
+
+Version 1.20 : prix estimé sur chaque ligne de matériel à acheter, compté dans le total des achats.
+
+Version 1.21 : nouveau lieu « Site marchand », avec sa rubrique dans les achats.
+
+Version 1.22 : lien, prix et magasin repris quand une tâche devient un achat ; magasin au choix sur chaque ligne de matériel ; la recherche se ferme quand on change d’écran.
+
+Version 1.23 : bouton « Effacer » sous les dates facultatives.
